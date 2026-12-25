@@ -3,7 +3,7 @@
 import { makePost } from "./post.js";
 
 // EPixelFormat in unreal/Graph.h. Two choices: the first where the device can write to it, as in tools/build_shaders.py.
-const FORMATS = [null, ["bgra8unorm"], ["rgba16float"], ["rgba32float"], ["r32float"], ["r32float"], ["rg16float", "rgba16float"], ["rgba8unorm"], ["r8unorm", "rgba8unorm"],
+const FORMATS = [null, ["bgra8unorm"], ["rgba16float"], ["rgba32float"], ["r32float"], ["r16unorm", "r32float"], ["rg16float", "rgba16float"], ["rgba8unorm"], ["r8unorm", "rgba8unorm"],
 	["rg8unorm", "rgba8unorm"], ["rgba16float"], ["rg11b10ufloat", "rgba16float"], ["depth32float"]];
 const VALUE = 0, TEXTURE = 1, TEXTURE_VIEW = 2, TEXTURE_WRITE = 3, BUFFER = 4, BUFFER_WRITE = 5, SAMPLER = 6;
 const DIMENSIONS = ["2d", "2d-array", "3d"];
@@ -15,8 +15,7 @@ export async function getDevice() {
 	if (!navigator.gpu) throw new Error("This browser has no WebGPU.");
 	const adapter = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
 	if (!adapter) throw new Error("No graphics processor can be used from this browser.");
-	const wanted = ["texture-formats-tier1", "float32-filterable"].filter(f => adapter.features.has(f));
-	if (!wanted.includes("float32-filterable")) throw new Error("The graphics processor lacks what the ground's heights need (float32-filterable).");
+	const wanted = ["texture-formats-tier1"].filter(f => adapter.features.has(f));
 	const limits = {}, need = { maxTextureArrayLayers: 640, maxBufferSize: 1 << 28, maxStorageBufferBindingSize: 1 << 27, maxSampledTexturesPerShaderStage: 16, maxComputeInvocationsPerWorkgroup: 512 };
 	for (const [name, least] of Object.entries(need)) {
 		if (adapter.limits[name] < least) throw new Error(`The graphics processor is too small for this: ${name} is ${adapter.limits[name]}, not ${least}.`);
@@ -55,7 +54,10 @@ export function makeGpu(device, context, screenFormat, shaders, memory) {
 	const keep = thing => { const at = free.pop() ?? things.length; things[at] = thing; return at; };
 	const reuse = key => pool.get(key)?.pop();
 	const IDLE = 90;   // pictures: what has not been used again by then is given back, or sizes that never return would pile up
-	const stats = { textures: 0, bytes: 0, passes: 0 };
+	const stats = { textures: 0, bytes: 0, most: 0, passes: 0 };   // bytes: of these resources, now and at most
+	const TEXEL = { rgba32float: 16, rgba16float: 8, rg8unorm: 2, r16unorm: 2, r8unorm: 1 };   // the others: 4
+	const made = thing => { stats.bytes += thing.bytes; stats.most = Math.max(stats.most, stats.bytes); return thing; };
+	const giveBack = thing => { stats.bytes -= thing.bytes; thing.gpu.destroy(); };
 
 	function vnTexture(x, y, layers, dimension, mips, format, flags, name) {
 		const label = text(name);
@@ -64,8 +66,10 @@ export function makeGpu(device, context, screenFormat, shaders, memory) {
 		let thing = reuse(key);
 		if (!thing) {
 			const usage = GPUTextureUsage.TEXTURE_BINDING | (flags & 2 ? GPUTextureUsage.STORAGE_BINDING : 0) | (flags & 4 ? GPUTextureUsage.RENDER_ATTACHMENT : 0)
-				| (format === 12 || flags & 6 ? GPUTextureUsage.COPY_SRC : GPUTextureUsage.COPY_DST);
-			thing = { key, format: real, dimension, views: new Map(), gpu: device.createTexture({ label, size: [x, y, layers], dimension: dimension === 2 ? "3d" : "2d", mipLevelCount: mips, format: real, usage }) };
+				| (format === 12 || flags & 6 ? GPUTextureUsage.COPY_SRC : GPUTextureUsage.COPY_DST) | (dimension === 1 ? GPUTextureUsage.COPY_DST : 0);
+			let texels = 0;
+			for (let mip = 0; mip < mips; ++mip) texels += Math.max(x >> mip, 1) * Math.max(y >> mip, 1) * (dimension === 2 ? Math.max(layers >> mip, 1) : layers);
+			thing = made({ key, bytes: texels * (TEXEL[real] ?? 4), format: real, dimension, views: new Map(), gpu: device.createTexture({ label, size: [x, y, layers], dimension: dimension === 2 ? "3d" : "2d", mipLevelCount: mips, format: real, usage }) });
 			++stats.textures;
 		}
 		return keep(thing);
@@ -74,7 +78,7 @@ export function makeGpu(device, context, screenFormat, shaders, memory) {
 		// In steps, so that one of about the same size can be used again.
 		const size = Math.max(256, Math.ceil(2 ** (Math.ceil(Math.log2(Math.max(bytes, 1)) * 4) / 4) / 16) * 16);
 		const key = "b" + size;
-		return keep(reuse(key) ?? { key, gpu: device.createBuffer({ size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }) });
+		return keep(reuse(key) ?? made({ key, bytes: size, gpu: device.createBuffer({ size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }) }));
 	}
 	function vnBufferData(handle, data, bytes) { queue.writeBuffer(things[handle].gpu, 0, memory(), data, bytes + 3 & ~3); }
 	function vnTextureData(handle, mip, x, y, row, data) {
@@ -90,11 +94,11 @@ export function makeGpu(device, context, screenFormat, shaders, memory) {
 			free.push(handle);
 			const same = pool.get(thing.key) ?? pool.set(thing.key, []).get(thing.key);
 			thing.since = frame;
-			if (same.length < 6) same.push(thing); else thing.gpu.destroy();
+			if (same.length < 6 && !thing.outgrown) same.push(thing); else giveBack(thing);
 		}
 		released = [];
 		if (frame % 16 === 0) for (const [key, same] of pool) {
-			while (same.length && frame - same[0].since > IDLE) same.shift().gpu.destroy();   // the first has waited longest
+			while (same.length && frame - same[0].since > IDLE) giveBack(same.shift());   // the first has waited longest
 			if (!same.length) pool.delete(key);
 		}
 	}
@@ -261,6 +265,14 @@ export function makeGpu(device, context, screenFormat, shaders, memory) {
 		if (Object.keys(vs.bindings).length) pass.setBindGroup(1, groupOf(vs, struct, parameters, pipeline.getBindGroupLayout(1)));
 		pass.draw(vertices, instances);
 	}
+	/** From one array of textures to a larger or smaller one, which takes its place, or within the same one. */
+	function vnCopyLayers(from, to, runs, count) {
+		end();
+		const list = new Int32Array(memory(), runs, count * 3), source = things[from].gpu, destination = things[to].gpu;
+		for (let i = 0; i < list.length; i += 3)
+			commands().copyTextureToTexture({ texture: source, origin: [0, 0, list[i]] }, { texture: destination, origin: [0, 0, list[i + 1]] }, [source.width, source.height, list[i + 2]]);
+		things[from].outgrown = from !== to;
+	}
 	function vnClearBuffer(handle) { end(); commands().clearBuffer(things[handle].gpu); }
 
 	// ---- a picture
@@ -290,7 +302,7 @@ export function makeGpu(device, context, screenFormat, shaders, memory) {
 		done = queue.onSubmittedWorkDone().then(() => { pictureMs += (performance.now() - before - pictureMs) * 0.2; });
 	}
 	return {
-		calls: { vnTexture, vnBuffer, vnBufferData, vnTextureData, vnRelease, vnShader, vnStruct, vnDispatch, vnDraw, vnClearBuffer, vnBeginPicture, vnEndPicture },
+		calls: { vnTexture, vnBuffer, vnBufferData, vnTextureData, vnRelease, vnShader, vnStruct, vnDispatch, vnDraw, vnClearBuffer, vnCopyLayers, vnBeginPicture, vnEndPicture },
 		prepare, warm, drawn, stats, post, peek, pictureMs: () => pictureMs, idle: () => done,
 	};
 }
