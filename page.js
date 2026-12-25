@@ -10,6 +10,8 @@ const mark = name => { marks[name] ??= Math.round(performance.now() - marks.begi
 const DATA = "data/";
 /** A phone gets less of everything (GVNLight): ?light and ?light=0 choose. */
 const light = asked.has("light") ? asked.get("light") !== "0" : matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 600;
+/** Fingers instead of keys and a mouse. */
+const touch = matchMedia("(pointer: coarse)");
 const small = matchMedia("(max-width: 640px), (pointer: coarse) and (max-height: 640px)");
 
 function tell(text, share) { $("says").textContent = text; if (share !== undefined) $("share").value = share; }
@@ -222,7 +224,7 @@ async function main() {
 		ask();
 	}
 	$("home").onclick = () => { press("L"); open(null); };
-	$("credits").textContent = "Maps and pictures: NASA, USGS, NOAA, ESA and their missions. Stars: HYG catalogue, CC BY-SA 4.0. Giant planets: Hubble OPAL, CC BY 4.0.";
+	for (const one of document.querySelectorAll(".credits")) one.textContent = "Maps and pictures: NASA, USGS, NOAA, ESA and their missions. Stars: HYG catalogue, CC BY-SA 4.0. Giant planets: Hubble OPAL, CC BY 4.0.";
 
 	// ---- keys and mouse
 	const key = (name, down) => { const p = program.stringToNewUTF8(name); program._vnKey(p, down); program._free(p); };
@@ -231,7 +233,7 @@ async function main() {
 		Period: "Period", Comma: "Comma", Equal: "Equals", Minus: "Hyphen", BracketLeft: "LeftBracket", BracketRight: "RightBracket" };
 	const DIGITS = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
 	const nameOf = e => /^Key[A-Z]$/.test(e.code) ? e.code[3] : /^(Digit|Numpad)\d$/.test(e.code) ? DIGITS[e.code.at(-1)] : NAMES[e.code];
-	const PANELS = ["sights", "dates", "keys"];
+	const PANELS = ["sights", "dates", "keys", "more"];
 	function open(which) {
 		for (const id of PANELS) {
 			$(id).hidden = id !== which;
@@ -239,7 +241,7 @@ async function main() {
 		}
 		// Not on a touch screen: its keyboard would cover the list.
 		const find = which && $(which).querySelector(".find");
-		if (!find) picture.focus(); else if (matchMedia("(pointer: coarse)").matches) $(which).focus(); else find.focus();
+		if (!find) picture.focus(); else if (touch.matches) $(which).focus(); else find.focus();
 		if (which === "dates") lookForDates();
 	}
 	const isOpen = () => PANELS.some(id => !$(id).hidden);
@@ -257,13 +259,14 @@ async function main() {
 	addEventListener("blur", () => program._vnRelease_All());
 	const BUTTONS = ["LeftMouseButton", "MiddleMouseButton", "RightMouseButton"];
 	const fingers = new Map();
-	let apart = 0;
+	let apart = 0, middle = null, pair = "";   // two fingers: how far apart and where between them, and what they are doing
+	const between = () => { const [a, b] = [...fingers.values()]; return { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, far: Math.hypot(a[0] - b[0], a[1] - b[1]) }; };
 	picture.oncontextmenu = e => e.preventDefault();
 	picture.onpointerdown = e => {
 		picture.focus();
 		picture.setPointerCapture(e.pointerId);
 		fingers.set(e.pointerId, [e.clientX, e.clientY]);
-		if (fingers.size === 1) key(BUTTONS[e.button] ?? BUTTONS[0], 1); else { key(BUTTONS[0], 0); apart = 0; }
+		if (fingers.size === 1) key(BUTTONS[e.button] ?? BUTTONS[0], 1); else { for (const b of BUTTONS) key(b, 0); pair = ""; middle = between(); apart = middle.far; }
 	};
 	picture.onpointermove = e => {
 		const was = fingers.get(e.pointerId);
@@ -271,9 +274,12 @@ async function main() {
 		fingers.set(e.pointerId, [e.clientX, e.clientY]);
 		if (fingers.size === 1) program._vnMouse(e.clientX - was[0], e.clientY - was[1]);
 		else if (fingers.size === 2) {
-			const [a, b] = [...fingers.values()], now = Math.hypot(a[0] - b[0], a[1] - b[1]);
-			if (apart && Math.abs(now - apart) > 24) { key(now > apart ? "MouseScrollUp" : "MouseScrollDown", 2); apart = now; }
-			apart ||= now;
+			const now = between();
+			// Whatever they do first, they go on doing: one cannot hold them quite the same way apart while looking around.
+			if (!pair && Math.abs(now.far - apart) > 24) pair = "closer";
+			if (!pair && Math.hypot(now.x - middle.x, now.y - middle.y) > 24) { pair = "look"; middle = now; key(BUTTONS[2], 1); }
+			if (pair === "closer" && Math.abs(now.far - apart) > 24) { key(now.far > apart ? "MouseScrollUp" : "MouseScrollDown", 2); apart = now.far; }
+			if (pair === "look") { program._vnMouse(now.x - middle.x, now.y - middle.y); middle = now; }
 		}
 	};
 	picture.onpointerup = picture.onpointercancel = e => { fingers.delete(e.pointerId); for (const b of BUTTONS) key(b, 0); };
@@ -283,10 +289,25 @@ async function main() {
 		rolled += e.deltaMode ? e.deltaY * 40 : e.deltaY;
 		if (Math.abs(rolled) > 30) { key(rolled < 0 ? "MouseScrollUp" : "MouseScrollDown", 2); rolled = 0; }
 	}, { passive: false });
-	for (const button of document.querySelectorAll("[data-key]")) button.onclick = () => { press(button.dataset.key); picture.focus(); };
+	for (const button of document.querySelectorAll("[data-key]")) button.onclick = () => { press(button.dataset.key); if ("leave" in button.dataset) open(null); else picture.focus(); };
+	for (const button of document.querySelectorAll("[data-hold]")) {
+		button.onpointerdown = e => { button.setPointerCapture(e.pointerId); key(button.dataset.hold, 1); };
+		button.onpointerup = button.onpointercancel = button.onlostpointercapture = () => key(button.dataset.hold, 0);
+	}
+	$("more").oncontextmenu = e => e.preventDefault();   // from holding a button
 	for (const button of document.querySelectorAll("[data-panel]")) button.onclick = () => open($(button.dataset.panel).hidden ? button.dataset.panel : null);
 	for (const button of document.querySelectorAll("[data-close]")) button.onclick = () => open(null);
-	$("full").onclick = () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); picture.focus(); };
+	for (const button of document.querySelectorAll("[data-full]")) {
+		button.hidden = !document.fullscreenEnabled;   // an iPhone gives it to films only
+		button.onclick = () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); picture.focus(); };
+	}
+	function hands() {
+		document.body.classList.toggle("touch", touch.matches);
+		program._vnHasKeys(touch.matches ? 0 : 1);
+		if (isOpen()) open(null);
+	}
+	touch.addEventListener("change", hands);
+	hands();
 
 	// ---- pictures
 	let state = null;
@@ -294,7 +315,7 @@ async function main() {
 	function fit() {
 		const dots = Math.min(devicePixelRatio, Math.sqrt(MOST / (innerWidth * innerHeight)));
 		const wide = Math.max(Math.round(innerWidth * dots), 64), high = Math.max(Math.round(innerHeight * dots), 64);
-		if (picture.width !== wide || picture.height !== high) { picture.width = writing.width = wide; picture.height = writing.height = high; drawn = ""; }
+		if (picture.width !== wide || picture.height !== high) { picture.width = writing.width = wide; picture.height = writing.height = high; drawn = ""; program._vnLeastText(0.75 * dots); }   // some 12 points: a phone held sideways is low
 	}
 	let before = performance.now();
 	function frame(now) {
@@ -315,9 +336,12 @@ async function main() {
 		if (state.lacking === 0 && marks.complete) mark("nothingLacking");
 		const net = $("net");
 		net.textContent = `${(state.bytes / 1e6).toFixed(1)} MB`;
-		net.className = state.urgent ? "busy" : "";
+		net.classList.toggle("busy", !!state.urgent);
 		net.title = `Downloaded so far; ${(state.rate / 1e6).toFixed(1)} MB a second, ${state.requests} requests`;
-		$("pause").textContent = state.paused ? "Go on" : "Pause";
+		$("used").textContent = `Downloaded so far: ${net.textContent}.`;
+		$("pause").textContent = state.trip ? "Skip" : state.paused ? "Go on" : "Pause";
+		for (const button of document.querySelectorAll("[data-state]")) button.setAttribute("aria-pressed", !!state[button.dataset.state]);
+		for (const button of document.querySelectorAll("[data-needs]")) button.hidden = !state[button.dataset.needs];
 	}
 	const loop = now => { frame(now); if (!hold) requestAnimationFrame(loop); };
 	let hold = false;
@@ -337,6 +361,7 @@ async function main() {
 		light, marks, problems, gpu, program, device, picture, press, key, taken,
 		sights: () => sights.map(g => [g.name, g.entries.map(e => e.name)]),
 		text: () => JSON.parse(drawn || "[]").filter(l => l[0] === "t").map(l => l[1]),
+		sizes: () => JSON.parse(drawn || "[]").filter(l => l[0] === "t").map(l => l[4] * 15.5),
 		state: () => JSON.parse(string(program._vnState())),
 		go: (g, i) => program._vnGo(g, i), expect: (g, i) => program._vnExpect(g, i),
 		shot(about) { const p = program.stringToNewUTF8(JSON.stringify(about)), ok = program._vnShot(p); program._free(p); return ok; },

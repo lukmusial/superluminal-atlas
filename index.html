@@ -22,17 +22,18 @@
 </div>
 
 <nav id="bar" hidden>
-	<button data-panel="sights" title="Things to see (I)">Things to see</button>
+	<button data-panel="sights" title="Things to see (I)" aria-label="Things to see"><span class="long">Things to see</span><span class="short">Sights</span></button>
 	<button data-panel="dates" title="Eclipses, eruptions, comets (J)">Dates</button>
 	<span class="gap"></span>
 	<button data-key="Comma" title="Time slower (,)" aria-label="Time slower">&minus;</button>
 	<button data-key="SpaceBar" id="pause" title="Stop or start time (space)">Pause</button>
 	<button data-key="Period" title="Time faster (.)" aria-label="Time faster">+</button>
-	<button data-key="N" title="The time it is now (N)">Now</button>
+	<button data-key="N" class="desk" title="The time it is now (N)">Now</button>
 	<span class="gap"></span>
-	<button data-panel="keys" title="Keys and mouse">Keys</button>
-	<button id="full" title="Whole screen">Full screen</button>
-	<output id="net" title="Downloaded so far"></output>
+	<button data-panel="keys" class="desk" title="Keys and mouse">Keys</button>
+	<button data-panel="more" class="hand">More</button>
+	<button data-full class="desk" title="Whole screen">Full screen</button>
+	<output id="net" class="desk" title="Downloaded so far"></output>
 </nav>
 
 <aside id="sights" class="panel" tabindex="-1" hidden aria-label="Things to see">
@@ -71,7 +72,53 @@
 		<dt><kbd>-</kbd> <kbd>=</kbd></dt><dd>darker, brighter</dd>
 		<dt><kbd>T</kbd> <kbd>B</kbd> <kbd>H</kbd></dt><dd>background, belts, text on or off</dd>
 	</dl>
-	<footer id="credits"></footer>
+	<footer class="credits"></footer>
+</aside>
+
+<aside id="more" class="panel" hidden aria-label="More">
+	<header><h2>More</h2><button data-close aria-label="Close">Close</button></header>
+	<div class="acts">
+		<h3>With your fingers</h3>
+		<dl>
+			<dt>One finger</dt><dd>go round it</dd>
+			<dt>Two, apart or together</dt><dd>closer, farther</dd>
+			<dt>Two, the same way</dt><dd>look around</dd>
+		</dl>
+		<h3>Go to</h3>
+		<div class="tiles">
+			<button data-key="Tab" data-leave>Next world</button>
+			<button data-key="M" data-leave>Next moon</button>
+			<button data-key="P" data-leave>What it circles</button>
+			<button data-key="L" data-leave>Solar System</button>
+			<button data-key="V" data-leave>Next star system</button>
+			<button data-key="G" data-leave>Made-up system</button>
+			<button data-key="K" data-leave>Elsewhere in the galaxy</button>
+			<button data-key="Y" data-leave>Faster than light</button>
+		</div>
+		<h3>Time</h3>
+		<div class="tiles">
+			<button data-key="N">Now</button>
+			<button data-key="R" data-state="backwards">Backwards</button>
+			<button data-key="U" data-leave data-needs="showing">Show it once more</button>
+		</div>
+		<h3>View</h3>
+		<div class="tiles">
+			<div class="pair" role="group" aria-label="Lens"><button data-hold="X" aria-label="Wider">&minus;</button><span>Lens</span><button data-hold="Z" aria-label="Longer">+</button></div>
+			<div class="pair" role="group" aria-label="Light"><button data-hold="Hyphen" aria-label="Darker">&minus;</button><span>Light</span><button data-hold="Equals" aria-label="Brighter">+</button></div>
+			<button data-key="C">Look back at it</button>
+			<button data-key="BackSpace">Usual lens and light</button>
+			<button data-key="F" data-state="follow">Stay over the ground</button>
+			<button data-full>Full screen</button>
+		</div>
+		<h3>Show</h3>
+		<div class="tiles">
+			<button data-key="H" data-state="text">Text</button>
+			<button data-key="T" data-state="background">Sky behind</button>
+			<button data-key="B" data-state="belts">Belts</button>
+		</div>
+		<p id="used"></p>
+		<p class="credits"></p>
+	</div>
 </aside>
 <script type="module" src="page.js"></script>
 </body>

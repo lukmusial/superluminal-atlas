@@ -22,12 +22,18 @@ progress::-moz-progress-bar { background: var(--sun); }
 
 button, input { font: inherit; color: inherit; }
 button { border: 0; background: none; padding: 8px 12px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
-button:hover, button[aria-expanded="true"] { background: #1b2436; }
+button:active, button[aria-expanded="true"] { background: #1b2436; }
+@media (hover: hover) { button:hover { background: #1b2436; } }
 :focus-visible { outline: 2px solid var(--sun); outline-offset: 1px; }
 
 #bar { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; align-items: center; max-width: calc(100vw - 24px); overflow-x: auto; padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--plate); transition: opacity .4s; }
 #bar .gap { flex: none; width: 1px; height: 20px; margin: 0 6px; background: var(--line); }
 #pause { min-width: 72px; }
+/* With fingers there are no keys: what they do is under "More". */
+.hand, .short { display: none; }
+.touch .hand { display: block; }
+.touch .desk { display: none; }
+.touch #bar button { min-height: 44px; min-width: 40px; }
 #net { min-width: 92px; padding: 0 12px; text-align: right; color: var(--far); font-variant-numeric: tabular-nums; white-space: nowrap; }
 #net.busy { color: var(--sun); }
 
@@ -52,11 +58,30 @@ button:hover, button[aria-expanded="true"] { background: #1b2436; }
 .panel dl { display: grid; grid-template-columns: auto 1fr; gap: 9px 16px; margin: 0; padding: 6px 18px 14px; }
 .panel dt { color: var(--far); }
 .panel dd { margin: 0; }
+.acts { overflow-y: auto; overscroll-behavior: contain; padding: 0 18px 14px; }
+.acts h3 { margin: 14px 0 8px; font-size: 13px; font-weight: 600; color: var(--sun); }
+.acts h3:first-child { margin-top: 0; }
+.panel .acts dl { overflow: visible; padding: 0; }
+.acts p { margin: 14px 0 0; color: var(--far); font-size: 12.5px; }
+.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tiles button { min-height: 44px; white-space: normal; border: 1px solid var(--line); touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.tiles button[aria-pressed="true"] { color: var(--sun); border-color: var(--sun); }
+.pair { display: flex; align-items: center; justify-content: space-between; border: 1px solid var(--line); border-radius: 6px; }
+.pair button { border: 0; min-width: 48px; font-size: 20px; }
 kbd { font: inherit; font-size: 13px; padding: 1px 6px; border: 1px solid var(--line); border-radius: 4px; color: var(--star); }
-#credits { padding: 10px 18px; border-top: 1px solid var(--line); color: var(--far); font-size: 12.5px; }
+footer.credits { padding: 10px 18px; border-top: 1px solid var(--line); color: var(--far); font-size: 12.5px; }
 @media (max-width: 640px), (pointer: coarse) and (max-height: 640px) {
 	.panel { top: 10px; right: 10px; bottom: 76px; width: calc(100vw - 20px); }
 	.panel input { font-size: 16px; }   /* smaller, and iPhones enlarge the page */
+	/* Low, so that one sees what the buttons do. */
+	#more { top: auto; max-height: 52%; }
+	.touch #bar { padding: 3px; }
+	.touch #bar .gap { display: none; }
+	.touch #bar button { padding: 8px 12px; }
+	.touch #pause { min-width: 64px; }
+	.touch .long { display: none; }
+	.touch .short { display: inline; }
 	.list button { min-height: 48px; border-radius: 0; border-bottom: 1px solid var(--line); }
 }
+@media (pointer: coarse) and (max-height: 640px) { #more { top: 10px; max-height: none; width: min(360px, 50vw); } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
