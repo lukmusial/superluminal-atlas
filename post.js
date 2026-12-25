@@ -102,6 +102,13 @@ fn lastAt(uv : vec2<f32>) -> vec4<f32> {
 	return vec4<f32>(unsqueeze(toRgb(mix(held, now, part / (weight + part)))), weight + part);
 }`;
 
+// A bell curve over 15 pixels in eight looks: one look between two pixels sees both, weighed by where between them it is.
+const BELL = (() => {
+	const w = i => i > 7 ? 0 : Math.exp(-i * i / 14), pairs = [-7, -5, -3, -1, 1, 3, 5, 7].map(i => [i + w(i + 1) / (w(i) + w(i + 1)), w(i) + w(i + 1)]);
+	const all = pairs.reduce((sum, [, weight]) => sum + weight, 0);
+	return pairs.map(([at, weight]) => [at, weight / all]);
+})();
+
 const GLOW = `
 struct Way { step : vec2<f32>, add : f32, first : f32, tint : vec4<f32> };
 @group(0) @binding(0) var<uniform> W : Way;
@@ -120,12 +127,11 @@ struct Way { step : vec2<f32>, add : f32, first : f32, tint : vec4<f32> };
 /** A bell curve along one direction, and what the wider ones have brought. */
 @fragment fn blur(@builtin(position) at : vec4<f32>) -> @location(0) vec4<f32> {
 	let size = vec2<f32>(textureDimensions(From));
-	var sum = vec4<f32>(0.0); var all = 0.0;
-	for (var i = -7; i <= 7; i++) {
-		let w = exp(-f32(i * i) / 14.0);
-		sum += textureSampleLevel(From, Smooth, (at.xy + W.step * f32(i)) / size, 0.0) * w; all += w;
-	}
-	return sum / all * W.tint + W.add * textureSampleLevel(Wider, Smooth, at.xy / size, 0.0);
+	var sum = vec4<f32>(0.0);
+	${BELL.map(([place, weight]) => `sum += textureSampleLevel(From, Smooth, (at.xy + W.step * ${place.toFixed(6)}) / size, 0.0) * ${weight.toFixed(8)};`).join("\n\t")}
+	sum *= W.tint;
+	if (W.add > 0.0) { sum += W.add * textureSampleLevel(Wider, Smooth, at.xy / size, 0.0); }
+	return sum;
 }`;
 
 const SHOW = `${COMMON}
@@ -179,7 +185,7 @@ const HDR = "rgba16float";
 export function makePost(device, screenFormat) {
 	const settings = { gain: 1.0, bloom: 0.1125 };
 	const module = code => device.createShaderModule({ code });
-	const pipeline = (m, entryPoint, format) => device.createRenderPipeline({ layout: "auto", vertex: { module: m, entryPoint: "vs" }, fragment: { module: m, entryPoint, targets: [{ format }] } });
+	const pipeline = (m, entryPoint, format) => device.createRenderPipeline({ label: entryPoint, layout: "auto", vertex: { module: m, entryPoint: "vs" }, fragment: { module: m, entryPoint, targets: [{ format }] } });
 	const glow = module(GLOW), gather = pipeline(module(GATHER), "gather", HDR), half = pipeline(glow, "half", HDR), blur = pipeline(glow, "blur", HDR), show = pipeline(module(SHOW), "show", screenFormat);
 	const smooth = device.createSampler({ magFilter: "linear", minFilter: "linear", addressModeU: "clamp-to-edge", addressModeV: "clamp-to-edge" });
 	const uniforms = device.createBuffer({ size: 128, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });

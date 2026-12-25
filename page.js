@@ -1,6 +1,6 @@
 // The page around the atlas: brings what it needs to start, hands on keys and mouse, fetches what the program asks for, and
 // writes its text over the picture.
-import { getDevice, makeGpu } from "./gpu.js";
+import { getDevice, makeGpu, unpackShaders } from "./gpu.js";
 
 const $ = id => document.getElementById(id);
 const asked = new URLSearchParams(location.search);
@@ -61,7 +61,7 @@ async function main() {
 	const [device, manifest, shaders, create] = await Promise.all([
 		getDevice(),
 		fetch(`${DATA}manifest.json`).then(r => { if (!r.ok) throw new Error("The atlas's data is missing."); return r.json(); }),
-		fetch("shaders.json").then(r => r.json()),
+		fetch("shaders.bin").then(r => unpackShaders(r.body)),
 		import("./atlas.js"),
 	]);
 	mark("files");
@@ -78,6 +78,12 @@ async function main() {
 	const gpu = makeGpu(device, context, format, shaders, memory);
 	for (const name of ["gain", "bloom"]) if (asked.has(name)) gpu.post.settings[name] = +asked.get(name);
 
+	// ---- rest: where nothing moves nothing is drawn, which spares a battery
+	let stirred = 0;
+	const stir = () => { stirred = performance.now(); };
+	for (const type of ["pointerdown", "pointerup", "wheel", "keydown", "keyup", "resize", "focus"]) addEventListener(type, stir, { capture: true, passive: true });
+	addEventListener("pointermove", e => { if (e.buttons) stir(); }, { capture: true, passive: true });
+
 	// ---- downloads: which and when, the program decides (src/Stream.cpp)
 	const running = new Map();
 	async function vnFetch(request, file, at, size, urgent) {
@@ -89,6 +95,7 @@ async function main() {
 			if (r.ok) { bytes = new Uint8Array(await r.arrayBuffer()); if (r.status === 200 && bytes.length > size) bytes = bytes.subarray(at, at + size); }
 		} catch (e) { if (e.name === "AbortError") return; }
 		finally { running.delete(request); }
+		stir();
 		const to = bytes ? program._malloc(bytes.length) : 0;
 		if (bytes) new Uint8Array(memory()).set(bytes, to);
 		program._vnArrived(request, to, bytes?.length ?? 0);
@@ -227,7 +234,7 @@ async function main() {
 	for (const one of document.querySelectorAll(".credits")) one.textContent = "Maps and pictures: NASA, USGS, NOAA, ESA and their missions. Stars: HYG catalogue, CC BY-SA 4.0. Giant planets: Hubble OPAL, CC BY 4.0.";
 
 	// ---- keys and mouse
-	const key = (name, down) => { const p = program.stringToNewUTF8(name); program._vnKey(p, down); program._free(p); };
+	const key = (name, down) => { stir(); const p = program.stringToNewUTF8(name); program._vnKey(p, down); program._free(p); };
 	const press = name => { key(name, 1); requestAnimationFrame(() => requestAnimationFrame(() => key(name, 0))); };
 	const NAMES = { Escape: "Escape", Space: "SpaceBar", Tab: "Tab", Backspace: "BackSpace", Enter: "Enter", ArrowUp: "Up", ArrowDown: "Down", ArrowLeft: "Left", ArrowRight: "Right", ShiftLeft: "LeftShift", ShiftRight: "RightShift",
 		Period: "Period", Comma: "Comma", Equal: "Equals", Minus: "Hyphen", BracketLeft: "LeftBracket", BracketRight: "RightBracket" };
@@ -318,11 +325,12 @@ async function main() {
 		if (picture.width !== wide || picture.height !== high) { picture.width = writing.width = wide; picture.height = writing.height = high; drawn = ""; program._vnLeastText(0.75 * dots); }   // some 12 points: a phone held sideways is low
 	}
 	let before = performance.now();
-	function frame(now) {
+	function frame(now, resting = 0) {
 		fit();
-		const seconds = asked.has("hurry") && state?.travelling ? 0.1 : Math.min(Math.max((now - before) / 1000, 0.001), 0.1);   // hurry: journeys pass quickly, for checks
+		const passed = (now - before) / 1000;
+		const seconds = asked.has("hurry") && state?.travelling ? 0.1 : passed > 0.5 ? 0.016 : Math.min(Math.max(passed, 0.001), 0.1);   // hurry: journeys pass quickly, for checks
 		before = now;
-		program._vnFrame(seconds, picture.width, picture.height, gpu.pictureMs(), asked.has("whole") ? 1 : 0);
+		program._vnFrame(seconds, picture.width, picture.height, resting ? 0 : gpu.pictureMs(), asked.has("whole") ? 1 : 0);
 		write();
 		mark("picture");
 		if (program.frames++ % 10 === 0) show();
@@ -343,7 +351,15 @@ async function main() {
 		for (const button of document.querySelectorAll("[data-state]")) button.setAttribute("aria-pressed", !!state[button.dataset.state]);
 		for (const button of document.querySelectorAll("[data-needs]")) button.hidden = !state[button.dataset.needs];
 	}
-	const loop = now => { frame(now); if (!hold) requestAnimationFrame(loop); };
+	/** As often as the screen shows pictures; where next to nothing moves 20 times a second, and where nothing does every ten seconds, in case something was missed.
+	 *  Only after a second of rest: until then pictures are still being put together into a sharper one. */
+	const loop = now => {
+		if (!hold) requestAnimationFrame(loop);
+		const rests = asked.has("restless") ? 0 : program._vnRest();
+		if (!rests) stirred = now;
+		const resting = now - stirred > 1000 ? rests : 0;
+		if (!resting || now - before > (resting === 2 ? 1e4 : 45)) frame(now, resting);
+	};
 	let hold = false;
 	requestAnimationFrame(loop);
 
@@ -363,8 +379,8 @@ async function main() {
 		text: () => JSON.parse(drawn || "[]").filter(l => l[0] === "t").map(l => l[1]),
 		sizes: () => JSON.parse(drawn || "[]").filter(l => l[0] === "t").map(l => l[4] * 15.5),
 		state: () => JSON.parse(string(program._vnState())),
-		go: (g, i) => program._vnGo(g, i), expect: (g, i) => program._vnExpect(g, i),
-		shot(about) { const p = program.stringToNewUTF8(JSON.stringify(about)), ok = program._vnShot(p); program._free(p); return ok; },
+		go: (g, i) => { stir(); program._vnGo(g, i); }, expect: (g, i) => program._vnExpect(g, i),
+		shot(about) { stir(); const p = program.stringToNewUTF8(JSON.stringify(about)), ok = program._vnShot(p); program._free(p); return ok; },
 		hold(on) { const was = hold; hold = on; if (was && !on) requestAnimationFrame(loop); },
 	};
 }

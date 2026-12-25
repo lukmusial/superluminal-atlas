@@ -25,6 +25,23 @@ export async function getDevice() {
 	return adapter.requestDevice({ requiredFeatures: wanted, requiredLimits: limits });
 }
 
+/** The shaders as tools/build_shaders.py has packed them: what was there before is copied from there. */
+export async function unpackShaders(body) {
+	const from = new Uint8Array(await new Response(body.pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer());
+	const [bytes, kept, count] = new Uint32Array(from.buffer, 0, 3), out = new Uint8Array(bytes), jumps = new Uint32Array(count * 3);
+	let next = 12, list = 12 + kept, to = 0;
+	for (let i = 0; i < jumps.length; ++i) for (let shift = 0, more = 128; more; shift += 7) { const b = from[list++]; more = b & 128; jumps[i] |= (b & 127) << shift; }
+	for (let i = 0; i < count; ++i) {
+		const run = jumps[i], back = jumps[count + i], length = jumps[2 * count + i];
+		out.set(from.subarray(next, next + run), to);
+		next += run; to += run;
+		if (back >= length) out.copyWithin(to, to - back, to - back + length); else for (let k = 0; k < length; ++k) out[to + k] = out[to + k - back];
+		to += length;
+	}
+	out.set(from.subarray(next, 12 + kept), to);
+	return JSON.parse(new TextDecoder().decode(out));
+}
+
 export function makeGpu(device, context, screenFormat, shaders, memory) {
 	const { queue } = device;
 	const tier1 = device.features.has("texture-formats-tier1");
@@ -112,14 +129,16 @@ export function makeGpu(device, context, screenFormat, shaders, memory) {
 	function add(name, about) { const p = { name, ...about, plans: new Map(), pipelines: new Map() }; byName.set(name, programs.push(p) - 1); return p; }
 	add("ScreenVS", { stage: "vertex", entry: "ScreenVS", code: SCREEN, bindings: {}, uniforms: {}, bytes: 0 });
 	for (const [name, about] of Object.entries(shaders)) add(name, about);
-	/** All that compute, before the first picture: what they make is made once. Tell: how many are ready. */
+	const computes = p => ({ label: p.name, layout: "auto", compute: { module: moduleOf(p), entryPoint: p.entry } });
+	/** Those that compute, before the first picture: what they make is made once. Tell: how many are ready. The Earth, where all begins,
+	 *  does without some, which are not waited for: bodies without air or without maps, and the skies of other places. */
 	async function prepare(tell) {
-		const list = programs.filter(p => p.stage === "compute");
+		const list = programs.filter(p => p.stage === "compute"), later = p => /^BodiesCS(?!.*AIR1.*TERRAIN1)|^SkyCS.*STEP[34]/.test(p.name);
+		const first = list.filter(p => !later(p));
+		const make = async p => { const made = await device.createComputePipelineAsync(computes(p)); p.pipeline ??= made; };
 		let done = 0;
-		await Promise.all(list.map(async p => {
-			p.pipeline = await device.createComputePipelineAsync({ label: p.name, layout: "auto", compute: { module: moduleOf(p), entryPoint: p.entry } });
-			tell?.(++done / list.length);
-		}));
+		await Promise.all(first.map(async p => { await make(p); tell?.(++done / first.length); }));
+		Promise.all(list.filter(later).map(make)).catch(e => console.error(e));
 		for (const p of programs) moduleOf(p);
 	}
 	function vnShader(name) {
@@ -186,6 +205,7 @@ export function makeGpu(device, context, screenFormat, shaders, memory) {
 	function end() { pass?.end(); pass = null; passKey = ""; }
 	function vnDispatch(shader, struct, parameters, x, y, z) {
 		const program = programs[shader];
+		program.pipeline ??= device.createComputePipeline(computes(program));
 		// Each its own: one may read what the one before has written, and WebGPU sees to that only between dispatches, which is enough.
 		if (passKey !== "compute") { end(); pass = commands().beginComputePass(); passKey = "compute"; ++stats.passes; }
 		pass.setPipeline(program.pipeline);
