@@ -1,0 +1,460 @@
+{
+ "start": [
+  "start.5b5526d681.bin",
+  134208
+ ],
+ "assets": {
+  "MilkyWay/stars": {
+   "stamp": "69c383987c0a1b020612174fca15f25a9f898d0c977f2a284d874e7ab94bf5db",
+   "files": [
+    [
+     "MilkyWay_stars.3cc7ef96a1.bin",
+     712694
+    ]
+   ]
+  },
+  "MilkyWay/first": {
+   "stamp": "6af8468ca2249372e8e87a9d670db9ac1826c3cb72ce3cd3146cc4e442c44110",
+   "files": [
+    [
+     "MilkyWay_first.e5e5c61599.bin",
+     185280
+    ]
+   ]
+  },
+  "MilkyWay/faces": {
+   "stamp": "13539a07bfb7949c1eba427b0b18d3f509b0378fb009079d796ec7a777aa83f5",
+   "files": [
+    [
+     "MilkyWay_faces.e5685f8ee8.bin",
+     5710284
+    ]
+   ]
+  },
+  "Earth/clouds": {
+   "stamp": "8daef90c25061f6fd62519098793b908462d931790025253d7ab09b619c418d7",
+   "files": [
+    [
+     "Earth_clouds.839600dffc.bin",
+     19421
+    ],
+    [
+     "Earth_clouds.bc1aafc8ee.bin",
+     16776482
+    ],
+    [
+     "Earth_clouds.c08c16a750.bin",
+     16744292
+    ],
+    [
+     "Earth_clouds.236bde5b17.bin",
+     10206550
+    ]
+   ]
+  },
+  "Jupiter/colour": {
+   "stamp": "a986fcaa90bb880962f6cb3e7e16e357b762ca0239bf21ad2780d9536e06cea4",
+   "files": [
+    [
+     "Jupiter_colour.eeee63d39a.bin",
+     111574
+    ]
+   ]
+  },
+  "Neptune/colour": {
+   "stamp": "ce3ef8f8954eb00bb3a8ad390e9d41ee82b17fc4e1ecfb5928178dd207bcc4fc",
+   "files": [
+    [
+     "Neptune_colour.1f9a1bf703.bin",
+     2326
+    ]
+   ]
+  },
+  "Saturn/colour": {
+   "stamp": "a2a91c8b6a7d0a839b4260600c0aaf688edc97f66492c7ba5e1cd831db7e1b2a",
+   "files": [
+    [
+     "Saturn_colour.d833007ead.bin",
+     11846
+    ]
+   ]
+  },
+  "Uranus/colour": {
+   "stamp": "94bbd54637d44eeaebccea1b89dabcb1a34c6897995d8c448dfb59f22ffb2b6b",
+   "files": [
+    [
+     "Uranus_colour.98678b4c4a.bin",
+     1808
+    ]
+   ]
+  },
+  "Titan/ground": {
+   "stamp": "225ce97ccef3144ebc32b875614f98e531ac26672f028f9c6ceb22867019a014",
+   "files": [
+    [
+     "Titan_ground.827d5a2ef5.bin",
+     17978
+    ],
+    [
+     "Titan_ground.023aee715b.bin",
+     192942
+    ]
+   ]
+  },
+  "Venus/ground": {
+   "stamp": "537fbec30410b8b88a307b1d240c712924ab14ec5e430d88ec218ac66c49025b",
+   "files": [
+    [
+     "Venus_ground.7bb0296cb2.bin",
+     55002
+    ],
+    [
+     "Venus_ground.6f4a10200a.bin",
+     6248296
+    ]
+   ]
+  },
+  "Io/ground": {
+   "stamp": "d192136a2214a981ae3906fad03a7e3613aba667bad112a198f98416eb7d6545",
+   "files": [
+    [
+     "Io_ground.6f5608f266.bin",
+     47875
+    ],
+    [
+     "Io_ground.fc50332985.bin",
+     3801622
+    ]
+   ]
+  },
+  "Triton/ground": {
+   "stamp": "a214fe3e3665b2f7558771fcce0ffac0a5da4f6431e6b25480215d7fc0015674",
+   "files": [
+    [
+     "Triton_ground.fc05d2aeea.bin",
+     47095
+    ],
+    [
+     "Triton_ground.68b4ff2969.bin",
+     4753518
+    ]
+   ]
+  },
+  "Enceladus/ground": {
+   "stamp": "9251fc2a650f8040d0c51fa64094158d9cdfbbbc868a7747e235b3e6a8618623",
+   "files": [
+    [
+     "Enceladus_ground.ad746d6ddd.bin",
+     61202
+    ],
+    [
+     "Enceladus_ground.c1db8259f6.bin",
+     7059086
+    ]
+   ]
+  },
+  "Ganymede/ground": {
+   "stamp": "1e06bea9c4c84946a97bbbcf03fa071a4a667d4c0a5780dc7572192baee2a863",
+   "files": [
+    [
+     "Ganymede_ground.6e861a8366.bin",
+     36734
+    ],
+    [
+     "Ganymede_ground.f87d622ce3.bin",
+     7913666
+    ]
+   ]
+  },
+  "Callisto/ground": {
+   "stamp": "c25a8c407dd72c3fb28dcc0b9e897c37e402cf49b9cc95f5302c49ac0cb0fa79",
+   "files": [
+    [
+     "Callisto_ground.7fa202a3df.bin",
+     48335
+    ],
+    [
+     "Callisto_ground.cbf311ff59.bin",
+     9243280
+    ]
+   ]
+  },
+  "Charon/ground": {
+   "stamp": "d2a66662adc554431e4a99f1893c58268c228d645e5f30a16efef43be66922a7",
+   "files": [
+    [
+     "Charon_ground.6389f8ea8d.bin",
+     186867
+    ],
+    [
+     "Charon_ground.aeedc62a2b.bin",
+     16774322
+    ],
+    [
+     "Charon_ground.ea0bdf33f3.bin",
+     16761483
+    ],
+    [
+     "Charon_ground.38b89da497.bin",
+     4575358
+    ]
+   ]
+  },
+  "Europa/ground": {
+   "stamp": "3483a9a886481010f095144cc6c295d130c1748cd4091fb178fbcc27868cd7d1",
+   "files": [
+    [
+     "Europa_ground.88160cb97b.bin",
+     40043
+    ],
+    [
+     "Europa_ground.1a27a583ca.bin",
+     16525574
+    ]
+   ]
+  },
+  "Earth/ground": {
+   "stamp": "6dbd61d811da1b05dfa5ce466d2a8752d37df90a43b377d0b10844b0d8b6634c",
+   "files": [
+    [
+     "Earth_ground.8fefb8ea3c.bin",
+     190310
+    ],
+    [
+     "Earth_ground.a02121be30.bin",
+     16769732
+    ],
+    [
+     "Earth_ground.1c6fcb5380.bin",
+     16774426
+    ],
+    [
+     "Earth_ground.ee77e534ca.bin",
+     16766198
+    ],
+    [
+     "Earth_ground.195295bec0.bin",
+     16769542
+    ],
+    [
+     "Earth_ground.0d67a4de79.bin",
+     16760003
+    ],
+    [
+     "Earth_ground.f93c095807.bin",
+     16775198
+    ],
+    [
+     "Earth_ground.49ef869c67.bin",
+     16754638
+    ],
+    [
+     "Earth_ground.0a0fe95388.bin",
+     16751053
+    ],
+    [
+     "Earth_ground.d42229eb7f.bin",
+     16766481
+    ],
+    [
+     "Earth_ground.97e1df8842.bin",
+     16774608
+    ],
+    [
+     "Earth_ground.047f3496e8.bin",
+     16770246
+    ],
+    [
+     "Earth_ground.cd2545d140.bin",
+     16770685
+    ],
+    [
+     "Earth_ground.71ffdc7a89.bin",
+     16768424
+    ],
+    [
+     "Earth_ground.60d04b4430.bin",
+     16776784
+    ],
+    [
+     "Earth_ground.890c5f97f3.bin",
+     8052765
+    ]
+   ]
+  },
+  "Vesta/ground": {
+   "stamp": "15d9eed559d82bd3441500a0d1c182ebc2bde5a6ca3a205c1c6ec55733b8aa45",
+   "files": [
+    [
+     "Vesta_ground.1a5cfd2bc9.bin",
+     194780
+    ],
+    [
+     "Vesta_ground.423489e479.bin",
+     16757318
+    ],
+    [
+     "Vesta_ground.910466e547.bin",
+     16755279
+    ],
+    [
+     "Vesta_ground.3f4119eb86.bin",
+     12831703
+    ]
+   ]
+  },
+  "Pluto/ground": {
+   "stamp": "bd677436465282b02dd50f307dbfeb5b08c5717d678ecb98fc4ddf5706a205a2",
+   "files": [
+    [
+     "Pluto_ground.a199f27923.bin",
+     137697
+    ],
+    [
+     "Pluto_ground.73412ccbb3.bin",
+     16772540
+    ],
+    [
+     "Pluto_ground.826d366df3.bin",
+     16764527
+    ],
+    [
+     "Pluto_ground.c0537c407d.bin",
+     16753006
+    ],
+    [
+     "Pluto_ground.502b02cde5.bin",
+     828326
+    ]
+   ]
+  },
+  "Ceres/ground": {
+   "stamp": "ebbba94aa2def02ba02c8353d49c68e9536d93f5cd8a3194d5493c472a569206",
+   "files": [
+    [
+     "Ceres_ground.6d6b4386fc.bin",
+     173406
+    ],
+    [
+     "Ceres_ground.7703e6058d.bin",
+     16770652
+    ],
+    [
+     "Ceres_ground.35fa51f282.bin",
+     16776707
+    ],
+    [
+     "Ceres_ground.f103a16e26.bin",
+     9378239
+    ]
+   ]
+  },
+  "Mercury/ground": {
+   "stamp": "983f1f2c3fbace75e726b7d982f042fb5e31172a6ef3bc0bb234c224435fb955",
+   "files": [
+    [
+     "Mercury_ground.a0378ed578.bin",
+     157066
+    ],
+    [
+     "Mercury_ground.6f08dba574.bin",
+     16777148
+    ],
+    [
+     "Mercury_ground.d1543396f4.bin",
+     16769179
+    ],
+    [
+     "Mercury_ground.d4b118c20f.bin",
+     8004214
+    ]
+   ]
+  },
+  "Moon/ground": {
+   "stamp": "932fbaf6121b46b03e78f861a699548542ff66e8a5659396a96319cc2d76ec31",
+   "files": [
+    [
+     "Moon_ground.9b1aabdbf4.bin",
+     151294
+    ],
+    [
+     "Moon_ground.5c061fd34a.bin",
+     16763778
+    ],
+    [
+     "Moon_ground.d329ffb03f.bin",
+     16761082
+    ],
+    [
+     "Moon_ground.64637d82a2.bin",
+     16767601
+    ],
+    [
+     "Moon_ground.c1222409f2.bin",
+     16762742
+    ],
+    [
+     "Moon_ground.9d685e663e.bin",
+     16772677
+    ],
+    [
+     "Moon_ground.3e1e9f86c0.bin",
+     16776945
+    ],
+    [
+     "Moon_ground.0d498ccaed.bin",
+     16767172
+    ],
+    [
+     "Moon_ground.30e85e46e1.bin",
+     16769384
+    ],
+    [
+     "Moon_ground.2228023c78.bin",
+     16758587
+    ],
+    [
+     "Moon_ground.7366fec738.bin",
+     16757096
+    ],
+    [
+     "Moon_ground.5e42330f3c.bin",
+     3131733
+    ]
+   ]
+  },
+  "Mars/ground": {
+   "stamp": "bfbc1a81eb63c946824f677c24d7cf618556bdfca4d0a385f6ac7aefc24cd62a",
+   "files": [
+    [
+     "Mars_ground.b057abb2b4.bin",
+     72788
+    ],
+    [
+     "Mars_ground.3951578745.bin",
+     16774250
+    ],
+    [
+     "Mars_ground.bdf73deff0.bin",
+     16765550
+    ],
+    [
+     "Mars_ground.8f09301662.bin",
+     16772032
+    ],
+    [
+     "Mars_ground.45c0082d3a.bin",
+     16770558
+    ],
+    [
+     "Mars_ground.b7cb4d6335.bin",
+     16767544
+    ],
+    [
+     "Mars_ground.6d14322010.bin",
+     15971830
+    ]
+   ]
+  }
+ }
+}
