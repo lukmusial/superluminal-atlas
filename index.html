@@ -35,9 +35,10 @@
 	<output id="net" title="Downloaded so far"></output>
 </nav>
 
-<aside id="sights" class="panel" hidden aria-label="Things to see">
-	<header><h2>Things to see</h2><button data-close aria-label="Close">Close</button></header>
+<aside id="sights" class="panel" tabindex="-1" hidden aria-label="Things to see">
+	<header><button id="back" hidden aria-label="Back to all groups">Back</button><h2 id="where">Things to see</h2><button data-close aria-label="Close">Close</button></header>
 	<input id="find" type="search" placeholder="Search" aria-label="Search things to see">
+	<div id="groups" hidden></div>
 	<div id="list"></div>
 </aside>
 

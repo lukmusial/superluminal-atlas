@@ -8,6 +8,9 @@ const picture = $("picture"), writing = $("writing"), ink = writing.getContext("
 const marks = { begin: performance.now() };
 const mark = name => { marks[name] ??= Math.round(performance.now() - marks.begin); };
 const DATA = "data/";
+/** A phone gets less of everything (GVNLight): ?light and ?light=0 choose. */
+const light = asked.has("light") ? asked.get("light") !== "0" : matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 600;
+const small = matchMedia("(max-width: 640px), (pointer: coarse) and (max-height: 640px)");
 
 function tell(text, share) { $("says").textContent = text; if (share !== undefined) $("share").value = share; }
 function fail(error) {
@@ -118,6 +121,7 @@ async function main() {
 	const at = program._malloc(pack.length), up = program._malloc(sky.length), text = program.stringToNewUTF8(list);
 	new Uint8Array(memory()).set(pack, at);
 	new Uint8Array(memory()).set(sky, up);
+	if (light) program._vnLight();
 	program._vnStart(text, at, pack.length, up, sky.length);
 	// Browsers open six connections to a host, and only newer HTTP sends many requests through one.
 	if (performance.getEntriesByType("resource").some(e => e.name.includes("manifest.json") && e.nextHopProtocol === "http/1.1")) program._vnLanes(6);
@@ -129,11 +133,20 @@ async function main() {
 
 	// ---- the list of things to see
 	const box = $("list");
+	const doors = $("groups");
 	let group = -1, index = 0;
 	for (const line of string(program._vnSights()).split("\n")) {
-		if (line[0] === "G") { ++group; index = 0; box.append(Object.assign(document.createElement("h3"), { textContent: line.slice(1) })); }
+		if (line[0] === "G") {
+			++group; index = 0;
+			box.append(Object.assign(document.createElement("h3"), { textContent: line.slice(1) }));
+			const door = document.createElement("button"), here = group;
+			door.append(line.slice(1), document.createElement("small"));
+			door.onclick = () => enter(here);
+			doors.append(door);
+		}
 		if (line[0] !== "S") continue;
 		const [name, about] = line.slice(1).split("\t"), button = document.createElement("button"), [g, i] = [group, index++];
+		button.group = g;
 		button.append(name, Object.assign(document.createElement("small"), { textContent: about }));
 		// Whoever points at something is likely to go there: it is fetched from then on.
 		button.onpointerenter = button.onfocus = () => program._vnExpect(g, i);
@@ -141,16 +154,36 @@ async function main() {
 		button.onclick = () => { program._vnGo(g, i); open(null); };
 		box.append(button);
 	}
-	$("find").oninput = e => {
-		const words = e.target.value.toLowerCase().split(/\s+/);
+	for (const [i, door] of [...doors.children].entries()) door.lastChild.textContent = `${[...box.querySelectorAll("button")].filter(b => b.group === i).length} to see`;
+	// On a small screen one chooses a group first; words to search for look through all of them.
+	let inside = -1;
+	function sift() {
+		const words = $("find").value.toLowerCase().split(/\s+/).filter(Boolean), closed = small.matches && !words.length;
 		let title = null, any = false;
 		for (const one of box.children) {
 			if (one.tagName === "H3") { if (title) title.hidden = !any; title = one; any = false; continue; }
-			one.hidden = !words.every(w => one.textContent.toLowerCase().includes(w));
+			one.hidden = closed ? one.group !== inside : !words.every(w => one.textContent.toLowerCase().includes(w));
 			any ||= !one.hidden;
 		}
 		if (title) title.hidden = !any;
-	};
+		const choosing = closed && inside < 0;
+		doors.hidden = !choosing;
+		box.hidden = choosing;
+		$("back").hidden = !closed || choosing;
+		$("where").textContent = closed && !choosing ? doors.children[inside].firstChild.textContent : "Things to see";
+		box.classList.toggle("one", closed);
+	}
+	function enter(which) {
+		const from = inside;
+		inside = which;
+		sift();
+		box.scrollTop = 0;
+		if (which < 0) doors.children[from]?.focus(); else $("back").focus();
+	}
+	$("find").oninput = sift;
+	$("back").onclick = () => enter(-1);
+	small.onchange = sift;
+	sift();
 	$("credits").textContent = "Maps and pictures: NASA, USGS, NOAA, ESA and their missions. Stars: HYG catalogue, CC BY-SA 4.0. Giant planets: Hubble OPAL, CC BY 4.0.";
 
 	// ---- keys and mouse
@@ -165,7 +198,8 @@ async function main() {
 			$(id).hidden = id !== which;
 			document.querySelector(`[data-panel=${id}]`).setAttribute("aria-expanded", id === which);
 		}
-		if (which === "sights") $("find").focus(); else picture.focus();
+		// Not on a touch screen: its keyboard would cover the list.
+		if (which !== "sights") picture.focus(); else if (matchMedia("(pointer: coarse)").matches) $("sights").focus(); else $("find").focus();
 	}
 	const isOpen = () => !$("sights").hidden || !$("keys").hidden;
 	addEventListener("keydown", e => {
@@ -215,7 +249,7 @@ async function main() {
 
 	// ---- pictures
 	let state = null;
-	const MOST = 2560 * 1600;   // finer than this costs more than it shows
+	const MOST = light ? 1.3e6 : 2560 * 1600;   // finer than this costs more than it shows
 	function fit() {
 		const dots = Math.min(devicePixelRatio, Math.sqrt(MOST / (innerWidth * innerHeight)));
 		const wide = Math.max(Math.round(innerWidth * dots), 64), high = Math.max(Math.round(innerHeight * dots), 64);
@@ -234,7 +268,9 @@ async function main() {
 	program.frames = 0;
 	function show() {
 		state = JSON.parse(string(program._vnState()));
-		if (!state.veiled && !marks.complete) { mark("complete"); marks.completeBytes = state.bytes; $("start").classList.add("over"); $("bar").hidden = false; picture.focus(); }
+		if (!state.veiled && !marks.complete) { mark("complete"); marks.completeBytes = state.bytes; $("start").classList.add("over"); $("bar").hidden = false; picture.focus();
+			if (!asked.has("cold")) fetch("drawn.json").then(r => r.json()).then(gpu.warm).then(() => mark("warm")).catch(e => console.warn(e));
+		}
 		if (state.lacking === 0 && marks.complete) mark("nothingLacking");
 		const net = $("net");
 		net.textContent = `${(state.bytes / 1e6).toFixed(1)} MB`;
@@ -257,7 +293,7 @@ async function main() {
 
 	// For the checks in tools/.
 	globalThis.atlas = {
-		marks, problems, gpu, program, device, picture, press, key, taken,
+		light, marks, problems, gpu, program, device, picture, press, key, taken,
 		sights: () => [...box.querySelectorAll("h3")].map(h => { const all = []; for (let b = h.nextElementSibling; b?.tagName === "BUTTON"; b = b.nextElementSibling) all.push(b.firstChild.textContent); return [h.textContent, all]; }),
 		text: () => JSON.parse(drawn || "[]").filter(l => l[0] === "t").map(l => l[1]),
 		state: () => JSON.parse(string(program._vnState())),

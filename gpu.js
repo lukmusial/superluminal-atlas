@@ -37,6 +37,7 @@ export function makeGpu(device, context, screenFormat, shaders, memory) {
 	let released = [];
 	const keep = thing => { const at = free.pop() ?? things.length; things[at] = thing; return at; };
 	const reuse = key => pool.get(key)?.pop();
+	const IDLE = 90;   // pictures: what has not been used again by then is given back, or sizes that never return would pile up
 	const stats = { textures: 0, bytes: 0, passes: 0 };
 
 	function vnTexture(x, y, layers, dimension, mips, format, flags, name) {
@@ -71,9 +72,14 @@ export function makeGpu(device, context, screenFormat, shaders, memory) {
 			things[handle] = null;
 			free.push(handle);
 			const same = pool.get(thing.key) ?? pool.set(thing.key, []).get(thing.key);
+			thing.since = frame;
 			if (same.length < 6) same.push(thing); else thing.gpu.destroy();
 		}
 		released = [];
+		if (frame % 16 === 0) for (const [key, same] of pool) {
+			while (same.length && frame - same[0].since > IDLE) same.shift().gpu.destroy();   // the first has waited longest
+			if (!same.length) pool.delete(key);
+		}
 	}
 	function viewOf(handle, mip, dimension) {
 		const thing = things[handle], key = mip + dimension;
@@ -186,23 +192,37 @@ export function makeGpu(device, context, screenFormat, shaders, memory) {
 		pass.setBindGroup(0, groupOf(program, struct, parameters, program.pipeline.getBindGroupLayout(0)));
 		pass.dispatchWorkgroups(x, y, z);
 	}
+	const describe = (vs, ps, formats, depth, write, test, mask, source, dest) => ({
+		label: ps.name, layout: "auto", vertex: { module: moduleOf(vs), entryPoint: vs.entry },
+		fragment: {
+			module: moduleOf(ps), entryPoint: ps.entry, targets: formats.map((format, i) => ({
+				format, writeMask: i ? 15 : mask,
+				...(i || (source === 1 && dest === 0) ? {} : { blend: { color: { srcFactor: FACTORS[source], dstFactor: FACTORS[dest] }, alpha: { srcFactor: FACTORS[source], dstFactor: FACTORS[dest] } } }),
+			})),
+		},
+		...(depth ? { depthStencil: { format: "depth32float", depthWriteEnabled: !!write, depthCompare: test ? "greater-equal" : "always" } } : {}),
+	});
+	const drawn = new Set();   // those made when they were needed, for tools/drawn.mjs
+	/** Those that draw, one after the other while the atlas is being looked at already: made at first use, each would stop the picture for a moment. */
+	async function warm(list) {
+		for (const [vertex, pixel, count, ...state] of list) {
+			const vs = programs[byName.get(vertex)], ps = programs[byName.get(pixel)];
+			if (!vs || !ps) continue;
+			const formats = Array(count).fill("rgba16float"), key = [byName.get(vertex), ...formats, ...state].join();
+			if (ps.pipelines.has(key)) continue;
+			const made = await device.createRenderPipelineAsync(describe(vs, ps, formats, ...state));
+			if (!ps.pipelines.has(key)) ps.pipelines.set(key, made);
+		}
+	}
 	function vnDraw(vertex, pixel, struct, parameters, numbers) {
 		const [color0, color1, depth, write, test, mask, source, dest, left, top, wide, high, vertices, instances] = new Int32Array(memory().slice(numbers, numbers + 56));
 		const vs = programs[vertex], ps = programs[pixel];
 		const targets = [color0, color1].filter(h => h >= 0), depthThing = depth >= 0 ? things[depth] : null;
-		const key = [vertex, ...targets.map(h => things[h].format), !!depthThing, write, test, mask, source, dest].join();
+		const formats = targets.map(h => things[h].format), state = [depthThing ? 1 : 0, write, test, mask, source, dest], key = [vertex, ...formats, ...state].join();
 		let pipeline = ps.pipelines.get(key);
 		if (!pipeline) {
-			pipeline = device.createRenderPipeline({
-				label: ps.name, layout: "auto", vertex: { module: moduleOf(vs), entryPoint: vs.entry },
-				fragment: {
-					module: moduleOf(ps), entryPoint: ps.entry, targets: targets.map((h, i) => ({
-						format: things[h].format, writeMask: i ? 15 : mask,
-						...(i || (source === 1 && dest === 0) ? {} : { blend: { color: { srcFactor: FACTORS[source], dstFactor: FACTORS[dest] }, alpha: { srcFactor: FACTORS[source], dstFactor: FACTORS[dest] } } }),
-					})),
-				},
-				...(depthThing ? { depthStencil: { format: "depth32float", depthWriteEnabled: !!write, depthCompare: test ? "greater-equal" : "always" } } : {}),
-			});
+			pipeline = device.createRenderPipeline(describe(vs, ps, formats, ...state));
+			drawn.add(JSON.stringify([vs.name, ps.name, formats.length, ...state]));
 			ps.pipelines.set(key, pipeline);
 		}
 		const passNow = ["draw", ...targets, depth, write].join();
@@ -251,6 +271,6 @@ export function makeGpu(device, context, screenFormat, shaders, memory) {
 	}
 	return {
 		calls: { vnTexture, vnBuffer, vnBufferData, vnTextureData, vnRelease, vnShader, vnStruct, vnDispatch, vnDraw, vnClearBuffer, vnBeginPicture, vnEndPicture },
-		prepare, stats, post, peek, pictureMs: () => pictureMs, idle: () => done,
+		prepare, warm, drawn, stats, post, peek, pictureMs: () => pictureMs, idle: () => done,
 	};
 }
