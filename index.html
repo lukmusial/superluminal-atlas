@@ -23,7 +23,7 @@
 
 <nav id="bar" hidden>
 	<button data-panel="sights" title="Things to see (I)">Things to see</button>
-	<button data-key="J" title="Eclipses, eruptions, comets (J)">Dates</button>
+	<button data-panel="dates" title="Eclipses, eruptions, comets (J)">Dates</button>
 	<span class="gap"></span>
 	<button data-key="Comma" title="Time slower (,)" aria-label="Time slower">&minus;</button>
 	<button data-key="SpaceBar" id="pause" title="Stop or start time (space)">Pause</button>
@@ -36,10 +36,18 @@
 </nav>
 
 <aside id="sights" class="panel" tabindex="-1" hidden aria-label="Things to see">
-	<header><button id="back" hidden aria-label="Back to all groups">Back</button><h2 id="where">Things to see</h2><button data-close aria-label="Close">Close</button></header>
-	<input id="find" type="search" placeholder="Search" aria-label="Search things to see">
-	<div id="groups" hidden></div>
-	<div id="list"></div>
+	<header><button class="back" hidden aria-label="Back to all groups">Back</button><h2>Things to see</h2><button data-close aria-label="Close">Close</button></header>
+	<input class="find" type="search" placeholder="Search" aria-label="Search things to see">
+	<div class="groups" hidden></div>
+	<div class="list"></div>
+</aside>
+
+<aside id="dates" class="panel" tabindex="-1" hidden aria-label="Dates">
+	<header><button class="back" hidden aria-label="Back to all worlds">Back</button><h2>Dates</h2><button data-close aria-label="Close">Close</button></header>
+	<input class="find" type="search" placeholder="Search" aria-label="Search dates">
+	<div class="note" role="status"><p></p><button id="home" hidden>Go to the Solar System</button></div>
+	<div class="groups" hidden></div>
+	<div class="list"></div>
 </aside>
 
 <aside id="keys" class="panel" hidden aria-label="Keys and mouse">

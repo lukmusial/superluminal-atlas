@@ -131,59 +131,97 @@ async function main() {
 	await shadersReady;
 	tell("Bringing the first world", 0.95);
 
-	// ---- the list of things to see
-	const box = $("list");
-	const doors = $("groups");
-	let group = -1, index = 0;
-	for (const line of string(program._vnSights()).split("\n")) {
-		if (line[0] === "G") {
-			++group; index = 0;
-			box.append(Object.assign(document.createElement("h3"), { textContent: line.slice(1) }));
-			const door = document.createElement("button"), here = group;
-			door.append(line.slice(1), document.createElement("small"));
-			door.onclick = () => enter(here);
-			doors.append(door);
+	// ---- lists to choose from: groups of entries { name, about, go, expect }
+	function chooser(panel) {
+		const at = kind => panel.querySelector(kind), box = at(".list"), doors = at(".groups"), find = at(".find"), title = at("h2").textContent;
+		// On a small screen one chooses a group first; words to search for look through all of them.
+		let inside = null;
+		function sift() {
+			const words = find.value.toLowerCase().split(/\s+/).filter(Boolean), closed = small.matches && !words.length;
+			let head = null, any = false;
+			for (const one of box.children) {
+				if (one.tagName === "H3") { if (head) head.hidden = !any; head = one; any = false; continue; }
+				one.hidden = closed ? one.group !== inside : !words.every(w => one.words.includes(w));
+				any ||= !one.hidden;
+			}
+			if (head) head.hidden = !any;
+			const choosing = closed && inside === null;
+			doors.hidden = !choosing;
+			box.hidden = choosing;
+			at(".back").hidden = !closed || choosing;
+			at("h2").textContent = closed && !choosing ? inside : title;
+			box.classList.toggle("one", closed);
 		}
-		if (line[0] !== "S") continue;
-		const [name, about] = line.slice(1).split("\t"), button = document.createElement("button"), [g, i] = [group, index++];
-		button.group = g;
-		button.append(name, Object.assign(document.createElement("small"), { textContent: about }));
-		// Whoever points at something is likely to go there: it is fetched from then on.
-		button.onpointerenter = button.onfocus = () => program._vnExpect(g, i);
-		button.onpointerleave = button.onblur = () => program._vnExpect(-1, -1);
-		button.onclick = () => { program._vnGo(g, i); open(null); };
-		box.append(button);
-	}
-	for (const [i, door] of [...doors.children].entries()) door.lastChild.textContent = `${[...box.querySelectorAll("button")].filter(b => b.group === i).length} to see`;
-	// On a small screen one chooses a group first; words to search for look through all of them.
-	let inside = -1;
-	function sift() {
-		const words = $("find").value.toLowerCase().split(/\s+/).filter(Boolean), closed = small.matches && !words.length;
-		let title = null, any = false;
-		for (const one of box.children) {
-			if (one.tagName === "H3") { if (title) title.hidden = !any; title = one; any = false; continue; }
-			one.hidden = closed ? one.group !== inside : !words.every(w => one.textContent.toLowerCase().includes(w));
-			any ||= !one.hidden;
+		function enter(which) {
+			const from = inside;
+			inside = which;
+			sift();
+			box.scrollTop = 0;
+			if (which === null) [...doors.children].find(d => d.group === from)?.focus(); else at(".back").focus();
 		}
-		if (title) title.hidden = !any;
-		const choosing = closed && inside < 0;
-		doors.hidden = !choosing;
-		box.hidden = choosing;
-		$("back").hidden = !closed || choosing;
-		$("where").textContent = closed && !choosing ? doors.children[inside].firstChild.textContent : "Things to see";
-		box.classList.toggle("one", closed);
+		/** Many: says how many there are. Also: whether a group's name counts as a word of its entries. */
+		function fill(groups, many, also) {
+			box.replaceChildren();
+			doors.replaceChildren();
+			for (const { name: group, entries } of groups) {
+				box.append(Object.assign(document.createElement("h3"), { textContent: group }));
+				const door = Object.assign(document.createElement("button"), { group, onclick: () => enter(group) });
+				door.append(group, Object.assign(document.createElement("small"), { textContent: many(entries.length) }));
+				doors.append(door);
+				for (const { name, about, go, expect } of entries) {
+					const words = `${name} ${about} ${also ? group : ""}`.toLowerCase();
+					const button = Object.assign(document.createElement("button"), { group, words, onclick() { go(); open(null); } });
+					button.append(name, Object.assign(document.createElement("small"), { textContent: about }));
+					// Whoever points at something is likely to go there: it is fetched from then on.
+					if (expect) { button.onpointerenter = button.onfocus = () => expect(true); button.onpointerleave = button.onblur = () => expect(false); }
+					box.append(button);
+				}
+			}
+			if (!groups.some(g => g.name === inside)) inside = null;
+			sift();
+		}
+		find.oninput = sift;
+		at(".back").onclick = () => enter(null);
+		small.addEventListener("change", sift);
+		return { fill };
 	}
-	function enter(which) {
-		const from = inside;
-		inside = which;
-		sift();
-		box.scrollTop = 0;
-		if (which < 0) doors.children[from]?.focus(); else $("back").focus();
+	/** Lines "G group" and "S name, tab, more" as the program gives them. */
+	function groupsOf(lines, entry) {
+		const groups = [];
+		for (const line of lines.split("\n")) {
+			if (line[0] === "G") groups.push({ name: line.slice(1), entries: [] });
+			else if (line[0] === "S") { const { entries } = groups.at(-1); entries.push(entry(line.slice(1).split("\t"), groups.length - 1, entries.length)); }
+		}
+		return groups;
 	}
-	$("find").oninput = sift;
-	$("back").onclick = () => enter(-1);
-	small.onchange = sift;
-	sift();
+
+	const sights = groupsOf(string(program._vnSights()), ([name, about], g, i) => ({ name, about, go: () => program._vnGo(g, i), expect: on => on ? program._vnExpect(g, i) : program._vnExpect(-1, -1) }));
+	chooser($("sights")).fill(sights, n => `${n} to see`);
+
+	// The dates are those of the system one is in, counted from the time it is there, so they are looked for whenever the list opens.
+	const dates = chooser($("dates")), note = $("dates").querySelector(".note");
+	const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+	const written = date => { const [, year, month, day, time] = /^(.+)-(\d+)-(\d+) (.+)$/.exec(date); return `${+day} ${MONTHS[month - 1]} ${+year}, ${time}`; };
+	let looking = 0;
+	function tellDates(text, home = false) { note.hidden = !text; note.firstElementChild.textContent = text; $("home").hidden = !home; }
+	function lookForDates() {
+		const mine = ++looking;
+		tellDates("Looking ahead");
+		$("dates").classList.add("busy");
+		program._vnLookForDates();
+		const ask = () => {
+			if (mine !== looking || $("dates").hidden) return;
+			const lines = string(program._vnDates());
+			if (!lines) { setTimeout(ask, 50); return; }
+			const groups = groupsOf(lines, ([name, date, index]) => ({ name, about: written(date), go: () => program._vnShowDate(+index) }));
+			dates.fill(groups, n => n === 1 ? "1 date" : `${n} dates`, true);
+			$("dates").classList.remove("busy");
+			const system = lines.slice(1, lines.indexOf("\n"));
+			if (groups.length) tellDates(""); else tellDates(`No dates are known for ${system}.`, system !== "Solar System");
+		};
+		ask();
+	}
+	$("home").onclick = () => { press("L"); open(null); };
 	$("credits").textContent = "Maps and pictures: NASA, USGS, NOAA, ESA and their missions. Stars: HYG catalogue, CC BY-SA 4.0. Giant planets: Hubble OPAL, CC BY 4.0.";
 
 	// ---- keys and mouse
@@ -193,15 +231,18 @@ async function main() {
 		Period: "Period", Comma: "Comma", Equal: "Equals", Minus: "Hyphen", BracketLeft: "LeftBracket", BracketRight: "RightBracket" };
 	const DIGITS = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
 	const nameOf = e => /^Key[A-Z]$/.test(e.code) ? e.code[3] : /^(Digit|Numpad)\d$/.test(e.code) ? DIGITS[e.code.at(-1)] : NAMES[e.code];
+	const PANELS = ["sights", "dates", "keys"];
 	function open(which) {
-		for (const id of ["sights", "keys"]) {
+		for (const id of PANELS) {
 			$(id).hidden = id !== which;
 			document.querySelector(`[data-panel=${id}]`).setAttribute("aria-expanded", id === which);
 		}
 		// Not on a touch screen: its keyboard would cover the list.
-		if (which !== "sights") picture.focus(); else if (matchMedia("(pointer: coarse)").matches) $("sights").focus(); else $("find").focus();
+		const find = which && $(which).querySelector(".find");
+		if (!find) picture.focus(); else if (matchMedia("(pointer: coarse)").matches) $(which).focus(); else find.focus();
+		if (which === "dates") lookForDates();
 	}
-	const isOpen = () => !$("sights").hidden || !$("keys").hidden;
+	const isOpen = () => PANELS.some(id => !$(id).hidden);
 	addEventListener("keydown", e => {
 		if (e.metaKey || e.ctrlKey || e.altKey) return;
 		if (e.code === "Escape" && isOpen()) { open(null); return; }
@@ -209,7 +250,7 @@ async function main() {
 		const name = nameOf(e);
 		if (!name) return;
 		e.preventDefault();
-		if (name === "I") { if (!e.repeat) open(isOpen() ? null : "sights"); return; }
+		if (name === "I" || name === "J") { if (!e.repeat) open(isOpen() ? null : name === "I" ? "sights" : "dates"); return; }
 		if (!e.repeat) key(name, 1);
 	});
 	addEventListener("keyup", e => { const name = nameOf(e); if (name) key(name, 0); });
@@ -294,7 +335,7 @@ async function main() {
 	// For the checks in tools/.
 	globalThis.atlas = {
 		light, marks, problems, gpu, program, device, picture, press, key, taken,
-		sights: () => [...box.querySelectorAll("h3")].map(h => { const all = []; for (let b = h.nextElementSibling; b?.tagName === "BUTTON"; b = b.nextElementSibling) all.push(b.firstChild.textContent); return [h.textContent, all]; }),
+		sights: () => sights.map(g => [g.name, g.entries.map(e => e.name)]),
 		text: () => JSON.parse(drawn || "[]").filter(l => l[0] === "t").map(l => l[1]),
 		state: () => JSON.parse(string(program._vnState())),
 		go: (g, i) => program._vnGo(g, i), expect: (g, i) => program._vnExpect(g, i),
