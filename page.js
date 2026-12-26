@@ -210,7 +210,12 @@ async function main() {
 	// The dates are those of the system one is in, counted from the time it is there, so they are looked for whenever the list opens.
 	const dates = chooser($("dates")), note = $("dates").querySelector(".note");
 	const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-	const written = date => { const [, year, month, day, time] = /^(.+)-(\d+)-(\d+) (.+)$/.exec(date); return `${+day} ${MONTHS[month - 1]} ${+year}, ${time}`; };
+	const written = date => {
+		const found = /^(.+)-(\d+)-(\d+) (.+)$/.exec(date);
+		if (!found) return date;   // long ago there are no days of the month
+		const [, year, month, day, time] = found;
+		return `${+day} ${MONTHS[month - 1]} ${+year}, ${time}`;
+	};
 	let looking = 0;
 	function tellDates(text, home = false) { note.hidden = !text; note.firstElementChild.textContent = text; $("home").hidden = !home; }
 	function lookForDates() {
@@ -355,12 +360,29 @@ async function main() {
 	 *  Only after a second of rest: until then pictures are still being put together into a sharper one. */
 	const loop = now => {
 		if (!hold) requestAnimationFrame(loop);
+		if (++shown % program._vnShowings(display(now))) return;   // the picture there is stays for another showing
 		const rests = asked.has("restless") ? 0 : program._vnRest();
 		if (!rests) stirred = now;
 		const resting = now - stirred > 1000 ? rests : 0;
 		if (!resting || now - before > (resting === 2 ? 1e4 : 45)) frame(now, resting);
 	};
-	let hold = false;
+	let hold = false, shown = 0, last = 0, hz = 0;
+	/** How often the display shows a picture, a second: from the shorter ones of the last 120 waits, and the best of five such rounds, as heavy
+	 *  views stretch them. 0 until it is known. */
+	const waits = [], rounds = [], RATES = [30, 48, 50, 60, 72, 75, 90, 100, 120, 144, 165, 180, 240];
+	function display(now) {
+		if (now > last && now - last < 100) waits.push(now - last);
+		last = now;
+		if (waits.length >= 120) {
+			waits.sort((a, b) => a - b);
+			rounds.push(1000 / waits[30]);
+			waits.length = 0;
+			if (rounds.length > 5) rounds.shift();
+			const found = Math.max(...rounds);
+			hz = RATES.find(rate => Math.abs(found / rate - 1) < 0.04) || Math.round(found);
+		}
+		return hz;
+	}
 	requestAnimationFrame(loop);
 
 	/** What is on the screen, with or without the text. In the same go as a picture is drawn: afterwards the browser has taken it away. */
