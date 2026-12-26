@@ -10,15 +10,18 @@ const DIMENSIONS = ["2d", "2d-array", "3d"];
 const FACTORS = ["zero", "one", "src-alpha"];
 const SCREEN = "@vertex fn ScreenVS(@builtin(vertex_index) i : u32) -> @builtin(position) vec4<f32> { return vec4<f32>(f32((i << 1u) & 2u) * 2.0 - 1.0, 1.0 - f32(i & 2u) * 2.0, 0.0, 1.0); }";
 
+/** What this browser or graphics processor cannot do: trying again does not help. */
+export class Unfit extends Error {}
+
 /** A device good enough for the renderer, or an error that says what is missing. */
 export async function getDevice() {
-	if (!navigator.gpu) throw new Error("This browser has no WebGPU.");
+	if (!navigator.gpu) throw new Unfit("This browser has no WebGPU.");
 	const adapter = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
-	if (!adapter) throw new Error("No graphics processor can be used from this browser.");
+	if (!adapter) throw new Unfit("No graphics processor can be used from this browser.");
 	const wanted = ["texture-formats-tier1"].filter(f => adapter.features.has(f));
 	const limits = {}, need = { maxTextureArrayLayers: 640, maxBufferSize: 1 << 28, maxStorageBufferBindingSize: 1 << 27, maxSampledTexturesPerShaderStage: 16, maxComputeInvocationsPerWorkgroup: 512 };
 	for (const [name, least] of Object.entries(need)) {
-		if (adapter.limits[name] < least) throw new Error(`The graphics processor is too small for this: ${name} is ${adapter.limits[name]}, not ${least}.`);
+		if (adapter.limits[name] < least) throw new Unfit(`The graphics processor is too small for this: ${name} is ${adapter.limits[name]}, not ${least}.`);
 		limits[name] = least;
 	}
 	return adapter.requestDevice({ requiredFeatures: wanted, requiredLimits: limits });
@@ -136,13 +139,18 @@ export function makeGpu(device, context, screenFormat, shaders, memory) {
 	const computes = p => ({ label: p.name, layout: "auto", compute: { module: moduleOf(p), entryPoint: p.entry } });
 	/** Those that compute, before the first picture: what they make is made once. Tell: how many are ready. The Earth, where all begins,
 	 *  does without some, which are not waited for: bodies without air or without maps, and the skies of other places. */
-	async function prepare(tell) {
+	/** Gently: one shader at a time, for a graphics processor that did not survive all of them at once. */
+	async function prepare(tell, gently) {
 		const list = programs.filter(p => p.stage === "compute"), later = p => /^BodiesCS(?!.*AIR1.*TERRAIN1)|^SkyCS.*STEP[34]/.test(p.name);
 		const first = list.filter(p => !later(p));
 		const make = async p => { const made = await device.createComputePipelineAsync(computes(p)); p.pipeline ??= made; };
 		let done = 0;
-		await Promise.all(first.map(async p => { await make(p); tell?.(++done / first.length); }));
-		Promise.all(list.filter(later).map(make)).catch(e => console.error(e));
+		const all = async (some, then) => {
+			if (gently) for (const p of some) { await make(p); then?.(); }
+			else await Promise.all(some.map(async p => { await make(p); then?.(); }));
+		};
+		await all(first, () => tell?.(++done / first.length));
+		all(list.filter(later)).catch(e => console.error(e));
 		for (const p of programs) moduleOf(p);
 	}
 	function vnShader(name) {

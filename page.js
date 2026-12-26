@@ -1,6 +1,6 @@
 // The page around the atlas: brings what it needs to start, hands on keys and mouse, fetches what the program asks for, and
 // writes its text over the picture.
-import { getDevice, makeGpu, unpackShaders } from "./gpu.js";
+import { getDevice, makeGpu, unpackShaders, Unfit } from "./gpu.js";
 
 const $ = id => document.getElementById(id);
 const asked = new URLSearchParams(location.search);
@@ -17,9 +17,26 @@ const small = matchMedia("(max-width: 640px), (pointer: coarse) and (max-height:
 function tell(text, share) { $("says").textContent = text; if (share !== undefined) $("share").value = share; }
 function fail(error) {
 	console.error(error);
-	tell(`${error.message ?? error} It needs a recent Chrome, Edge or Safari on a computer with a graphics processor.`);
+	const unfit = error instanceof Unfit;
+	tell(unfit ? `${error.message} It needs a recent Chrome, Edge or Safari on a computer with a graphics processor.` : error.message ?? String(error));
 	$("share").hidden = true;
+	$("again").hidden = unfit;
+	$("bar").hidden = true;
 	$("start").classList.remove("over");
+}
+
+/** The browser has lost the graphics processor, mostly because its own graphics process has died. While starting, the page tries once
+ *  more by itself, and makes the shaders one at a time then; later it asks, as starting again leads back to Earth. */
+let gone = false;
+function lost(reason) {
+	if (gone) return;
+	gone = true;
+	console.error(`The graphics processor was lost: ${reason}`);
+	if (!marks.complete && !sessionStorage.gently) {
+		sessionStorage.gently = 1;
+		tell("The browser lost the graphics processor. Trying once more");
+		setTimeout(() => location.reload(), 1500);   // the browser needs a moment to start it again
+	} else fail(new Error("The browser lost the graphics processor. If this happens again, close other heavy pages or restart the browser."));
 }
 
 /** Threads share memory only in a page that is closed off; where the host does not see to that, sw.js does, after one reload. */
@@ -65,7 +82,7 @@ async function main() {
 		import("./atlas.js"),
 	]);
 	mark("files");
-	device.lost.then(l => { if (l.reason !== "destroyed") fail(new Error(`The graphics processor gave up: ${l.message}`)); });
+	device.lost.then(l => { if (l.reason !== "destroyed") lost(l.message); });
 	const problems = [];
 	device.onuncapturederror = e => { if (problems.push(e.error.message) < 20) console.error(e.error.message); };
 	const start = fetch(DATA + manifest.start[0]).then(r => new Response(r.body.pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer());
@@ -121,7 +138,7 @@ async function main() {
 		},
 	};
 	tell("Making the shaders ready", 0.08);
-	const shadersReady = gpu.prepare(share => tell("Making the shaders ready", 0.08 + 0.8 * share)).then(() => mark("shaders"));
+	const shadersReady = gpu.prepare(share => tell("Making the shaders ready", 0.08 + 0.8 * share), !!sessionStorage.gently).then(() => mark("shaders"));
 	shadersReady.catch(() => {});   // told of below, where they are waited for
 	program = await create.default({ web: calls });
 	mark("program");
@@ -359,6 +376,7 @@ async function main() {
 	/** As often as the screen shows pictures; where next to nothing moves 20 times a second, and where nothing does every ten seconds, in case something was missed.
 	 *  Only after a second of rest: until then pictures are still being put together into a sharper one. */
 	const loop = now => {
+		if (gone) return;
 		if (!hold) requestAnimationFrame(loop);
 		if (++shown % program._vnShowings(display(now))) return;   // the picture there is stays for another showing
 		const rests = asked.has("restless") ? 0 : program._vnRest();
@@ -406,4 +424,10 @@ async function main() {
 		hold(on) { const was = hold; hold = on; if (was && !on) requestAnimationFrame(loop); },
 	};
 }
-main().catch(fail);
+$("again").onclick = () => location.reload();
+main().catch(async error => {
+	// What was under way fails too when the processor is lost, and may do so before the loss itself is told.
+	if (!(error instanceof Unfit)) await new Promise(r => setTimeout(r, 300));
+	if (gone) return;
+	if (error instanceof DOMException && error.name === "OperationError") lost(error.message); else fail(error);
+});
