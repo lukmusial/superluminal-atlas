@@ -136,8 +136,9 @@ export function makeGpu(device, context, screenFormat, shaders, memory, gently =
 	const moduleOf = p => p.module ??= device.createShaderModule({ label: p.name, code: p.code.replace(/<([\w|]+), write>/g, (_, list) => `<${choose(list.split("|"))}, write>`) });
 	function add(name, about) { const p = { name, ...about, plans: new Map(), pipelines: new Map() }; byName.set(name, programs.push(p) - 1); return p; }
 	add("ScreenVS", { stage: "vertex", entry: "ScreenVS", code: SCREEN, bindings: {}, uniforms: {}, bytes: 0 });
-	const LIGHT = "_VN_LIGHT1";
+	const LIGHT = "_VN_LIGHT1", LEAST = "_VN_LIGHT2";
 	for (const [name, about] of Object.entries(shaders)) if (!name.endsWith(LIGHT)) add(name, gently && shaders[name + LIGHT] || about);
+	const leastOf = p => programs[byName.get(p.name + LEAST)];
 	const computes = p => ({ label: p.name, layout: "auto", compute: { module: moduleOf(p), entryPoint: p.entry } });
 	/** Those that compute, before the first picture: what they make is made once. Tell: how much is ready, 0 to 1. The Earth, where all begins,
 	 *  does without some, which are not waited for: bodies without air or without maps, and the skies of other places. */
@@ -175,8 +176,9 @@ export function makeGpu(device, context, screenFormat, shaders, memory, gently =
 	/** Once the first picture is there. */
 	function open() { opened = true; }
 
-	/** What this device's driver has died of twice before: name to length and times, so that it is tried again once it has changed. */
-	const isAvoided = p => avoid[p.name]?.[0] === p.code.length && avoid[p.name][1] > 1, without = programs.filter(isAvoided).map(p => p.name);
+	/** What this device's driver has died of twice before: name to length and times, so that it is tried again once it has changed. Once is
+	 *  enough where there is a least edition to take instead. */
+	const isAvoided = p => avoid[p.name]?.[0] === p.code.length && avoid[p.name][1] > (leastOf(p) ? 0 : 1), without = programs.filter(isAvoided).map(p => p.name);
 	/** In place of bodies that are avoided, the same with less: no upheaval, no clouds, no air, no maps. */
 	function standIn(p) {
 		for (const part of ["USE_UPHEAVAL", "USE_CLOUDS", "USE_AIR", "USE_TERRAIN"]) {
@@ -297,7 +299,7 @@ export function makeGpu(device, context, screenFormat, shaders, memory, gently =
 	}
 	function vnDraw(vertex, pixel, struct, parameters, numbers) {
 		const [color0, color1, depth, write, test, mask, source, dest, left, top, wide, high, vertices, instances] = new Int32Array(memory().slice(numbers, numbers + 56));
-		const vs = programs[vertex], ps = programs[pixel];
+		const vs = programs[vertex], ps = isAvoided(programs[pixel]) && leastOf(programs[pixel]) || programs[pixel];
 		const targets = [color0, color1].filter(h => h >= 0), depthThing = depth >= 0 ? things[depth] : null;
 		const formats = targets.map(h => things[h].format), state = [depthThing ? 1 : 0, write, test, mask, source, dest], key = [vertex, ...formats, ...state].join();
 		let pipeline = ps.pipelines.get(key);

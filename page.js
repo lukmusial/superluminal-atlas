@@ -28,6 +28,8 @@ function fail(error) {
 /** The browser has lost the graphics processor, mostly because its own graphics process has died. While starting, the page tries once
  *  more by itself, and makes the shaders one at a time then; later it asks, as starting again leads back to Earth. */
 function avoided() { try { return JSON.parse(localStorage.died ?? "{}"); } catch { return {}; } }
+/** Where one was last sent from the list of things to see: [group, number, name]. After a loss on the way there the page goes on to it. */
+let aim = null;
 /** What was done lately, and when, in ms: shown when the graphics processor is lost, as nothing else tells why. */
 const notes = [], jot = text => { if (notes.push(`${Math.round(performance.now() - marks.begin)} ${text.replace(/BODIES_CS1_|USE_/g, "")}`) > 40) notes.shift(); };
 let gone = false, chip = "", making = () => ["", 0];   // the shader that is being made, and how long its text is
@@ -41,7 +43,19 @@ function lost(reason) {
 	jot(`lost: ${reason}`);
 	const story = (sessionStorage.story ? sessionStorage.story + "\n" : "") + notes.slice(-9).join("; ");
 	// Once only: after two losses within minutes Chrome gives the page no graphics processor for a while.
-	const tries = +(sessionStorage.tries ?? 0);
+	const tries = +(sessionStorage.tries ?? 0), alone = Date.now() - (sessionStorage.lostAt ?? 0) > 180000;
+	sessionStorage.lostAt = Date.now();
+	if (marks.complete && culprit && alone) {
+		// A driver that dies of a shader now and then is likely to make it, or a smaller one, the next time.
+		sessionStorage.gently = 1;
+		sessionStorage.story = story;
+		if (aim) sessionStorage.aim = JSON.stringify(aim);
+		tell(`The browser lost the graphics processor. Starting again${aim ? `, then on to ${aim[2]}` : ""}`, 0);
+		$("start").classList.remove("over");
+		$("bar").hidden = true;
+		setTimeout(() => location.reload(), 1500);
+		return;
+	}
 	if (!marks.complete && (!sessionStorage.gently || culprit) && tries < 1) {
 		sessionStorage.gently = 1;
 		sessionStorage.tries = tries + 1;
@@ -114,7 +128,7 @@ async function main() {
 	const gpu = makeGpu(device, context, format, shaders, memory, gently, avoided(), jot);
 	chip = [device.adapterInfo?.vendor, device.adapterInfo?.architecture].filter(Boolean).join(", ");
 	making = () => [gpu.making(), shaders[`${gpu.making()}_VN_LIGHT1`]?.code.length ?? shaders[gpu.making()]?.code.length];
-	if (gpu.without.length) $("without").textContent = `Left out, as this device's graphics driver (${chip}) fails at it: ${gpu.without.join(", ")}.`;
+	if (gpu.without.length) $("without").textContent = `Left out or drawn more simply, as this device's graphics driver (${chip}) fails at it: ${gpu.without.join(", ")}.`;
 	for (const name of ["gain", "bloom"]) if (asked.has(name)) gpu.post.settings[name] = +asked.get(name);
 
 	// ---- rest: where nothing moves nothing is drawn, which spares a battery
@@ -252,7 +266,7 @@ async function main() {
 		return groups;
 	}
 
-	const sights = groupsOf(string(program._vnSights()), ([name, about], g, i) => ({ name, about, go: () => program._vnGo(g, i), expect: on => on ? program._vnExpect(g, i) : program._vnExpect(-1, -1) }));
+	const sights = groupsOf(string(program._vnSights()), ([name, about], g, i) => ({ name, about, go: () => { aim = [g, i, name]; program._vnGo(g, i); }, expect: on => on ? program._vnExpect(g, i) : program._vnExpect(-1, -1) }));
 	chooser($("sights")).fill(sights, n => `${n} to see`);
 
 	// The dates are those of the system one is in, counted from the time it is there, so they are looked for whenever the list opens.
@@ -275,7 +289,7 @@ async function main() {
 			if (mine !== looking || $("dates").hidden) return;
 			const lines = string(program._vnDates());
 			if (!lines) { setTimeout(ask, 50); return; }
-			const groups = groupsOf(lines, ([name, date, index]) => ({ name, about: written(date), go: () => program._vnShowDate(+index) }));
+			const groups = groupsOf(lines, ([name, date, index]) => ({ name, about: written(date), go: () => { aim = null; program._vnShowDate(+index); } }));
 			dates.fill(groups, n => n === 1 ? "1 date" : `${n} dates`, true);
 			$("dates").classList.remove("busy");
 			const system = lines.slice(1, lines.indexOf("\n"));
@@ -283,7 +297,7 @@ async function main() {
 		};
 		ask();
 	}
-	$("home").onclick = () => { press("L"); open(null); };
+	$("home").onclick = () => { aim = null; press("L"); open(null); };
 	for (const one of document.querySelectorAll(".credits")) one.textContent = "Maps and pictures: NASA, USGS, NOAA, ESA and their missions. Stars: HYG catalogue, CC BY-SA 4.0. Giant planets: Hubble OPAL, CC BY 4.0.";
 
 	// ---- keys and mouse
@@ -392,6 +406,11 @@ async function main() {
 	function show() {
 		state = JSON.parse(string(program._vnState()));
 		if (!state.veiled && !marks.complete) { mark("complete"); marks.completeBytes = state.bytes; jot("first picture"); $("start").classList.add("over"); $("bar").hidden = false; picture.focus(); gpu.open(); sessionStorage.tries = 0;
+			if (sessionStorage.aim) {
+				const [group, number, name] = JSON.parse(sessionStorage.aim);
+				delete sessionStorage.aim;
+				if (sights[group]?.entries[number]?.name === name) sights[group].entries[number].go();
+			}
 			if (!asked.has("cold") && !gently) fetch("drawn.json").then(r => r.json()).then(gpu.warm).then(() => mark("warm")).catch(e => console.warn(e));
 		}
 		if (state.lacking === 0 && marks.complete) mark("nothingLacking");
