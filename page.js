@@ -161,7 +161,7 @@ async function main() {
 	};
 	tell("Making the shaders ready", 0.08);
 	// Gently: they alone, without the program's start, the screen or even the bar beside them. An Adreno 8xx lost the graphics processor
-	// while they were made beside all that, and made each of them without trouble in probe.html.
+	// while they were made beside all that, and made each of them without trouble on a page that did nothing else.
 	if (gently) await new Promise(r => setTimeout(r, 300));
 	const shadersReady = gpu.prepare(share => { if (!gently) tell("Making the shaders ready", 0.08 + 0.8 * share); }).then(() => mark("shaders"));
 	shadersReady.catch(() => {});   // told of below, where they are waited for
