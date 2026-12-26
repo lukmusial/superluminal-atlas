@@ -36,14 +36,18 @@ function lost(reason) {
 	// The one it died of is not tried again; gpu.js does with less then.
 	const [culprit, length] = making();
 	if (culprit) localStorage.avoid = JSON.stringify({ ...avoided(), [culprit]: length });
-	if (!marks.complete && !sessionStorage.gently) {
+	// At most twice in a row: a browser whose graphics process dies too often closes itself.
+	const tries = +(sessionStorage.tries ?? 0);
+	if (!marks.complete && (!sessionStorage.gently || culprit) && tries < 2) {
 		sessionStorage.gently = 1;
+		sessionStorage.tries = tries + 1;
 		tell("The browser lost the graphics processor. Trying once more");
 		setTimeout(() => location.reload(), 1500);   // the browser needs a moment to start it again
 	} else {
 		sessionStorage.gently = 1;
+		sessionStorage.tries = 0;
 		fail(new Error("The browser lost the graphics processor. If this happens again, close other heavy pages or restart the browser."));
-		$("detail").textContent = [chip, culprit].filter(Boolean).join(", ");
+		$("detail").textContent = [chip, culprit, length].filter(Boolean).join(", ");
 	}
 }
 
@@ -371,7 +375,7 @@ async function main() {
 	program.frames = 0;
 	function show() {
 		state = JSON.parse(string(program._vnState()));
-		if (!state.veiled && !marks.complete) { mark("complete"); marks.completeBytes = state.bytes; $("start").classList.add("over"); $("bar").hidden = false; picture.focus(); gpu.open();
+		if (!state.veiled && !marks.complete) { mark("complete"); marks.completeBytes = state.bytes; $("start").classList.add("over"); $("bar").hidden = false; picture.focus(); gpu.open(); sessionStorage.tries = 0;
 			if (!asked.has("cold")) fetch("drawn.json").then(r => r.json()).then(gpu.warm).then(() => mark("warm")).then(gpu.rest).catch(e => console.warn(e));
 		}
 		if (state.lacking === 0 && marks.complete) mark("nothingLacking");
