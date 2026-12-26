@@ -27,27 +27,33 @@ function fail(error) {
 
 /** The browser has lost the graphics processor, mostly because its own graphics process has died. While starting, the page tries once
  *  more by itself, and makes the shaders one at a time then; later it asks, as starting again leads back to Earth. */
-function avoided() { try { return JSON.parse(localStorage.avoid ?? "{}"); } catch { return {}; } }
+function avoided() { try { return JSON.parse(localStorage.fails ?? "{}"); } catch { return {}; } }
+/** What was done lately, and when, in ms: shown when the graphics processor is lost, as nothing else tells why. */
+const notes = [], jot = text => { if (notes.push(`${Math.round(performance.now() - marks.begin)} ${text.replace(/BODIES_CS1_|USE_/g, "")}`) > 40) notes.shift(); };
 let gone = false, chip = "", making = () => ["", 0];   // the shader that is being made, and how long its text is
 function lost(reason) {
 	if (gone) return;
 	gone = true;
 	console.error(`The graphics processor was lost: ${reason}`);
-	// The one it died of is not tried again; gpu.js does with less then.
-	const [culprit, length] = making();
-	if (culprit) localStorage.avoid = JSON.stringify({ ...avoided(), [culprit]: length });
-	// At most twice in a row: a browser whose graphics process dies too often closes itself.
+	// A shader it dies of twice is not tried again; gpu.js does with less then.
+	const [culprit, length] = making(), fails = avoided(), [before, times] = fails[culprit] ?? [];
+	if (culprit) localStorage.fails = JSON.stringify({ ...fails, [culprit]: [length, before === length ? times + 1 : 1] });
+	jot(`lost: ${reason}`);
+	const story = (sessionStorage.story ? sessionStorage.story + "\n" : "") + notes.slice(-9).join("; ");
+	// Once only: after two losses within minutes Chrome gives the page no graphics processor for a while.
 	const tries = +(sessionStorage.tries ?? 0);
-	if (!marks.complete && (!sessionStorage.gently || culprit) && tries < 2) {
+	if (!marks.complete && (!sessionStorage.gently || culprit) && tries < 1) {
 		sessionStorage.gently = 1;
 		sessionStorage.tries = tries + 1;
+		sessionStorage.story = story;
 		tell("The browser lost the graphics processor. Trying once more");
 		setTimeout(() => location.reload(), 1500);   // the browser needs a moment to start it again
 	} else {
 		sessionStorage.gently = 1;
 		sessionStorage.tries = 0;
-		fail(new Error("The browser lost the graphics processor. If this happens again, close other heavy pages or restart the browser."));
-		$("detail").textContent = [chip, culprit, length].filter(Boolean).join(", ");
+		fail(new Error("The browser lost the graphics processor. Please wait two minutes before you start again."));
+		$("detail").textContent = [chip, `${culprit} ${length ?? ""}`, story].join("\n");
+		sessionStorage.story = "";
 	}
 }
 
@@ -101,10 +107,11 @@ async function main() {
 	const stars = fetch(DATA + manifest.assets["MilkyWay/stars"].files[0][0]).then(r => r.arrayBuffer());
 
 	const context = picture.getContext("webgpu"), format = navigator.gpu.getPreferredCanvasFormat();
-	context.configure({ device, format, alphaMode: "opaque", usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
+	const configure = () => context.configure({ device, format, alphaMode: "opaque", usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
+	const gently = sessionStorage.gently ? 2 : light || touch.matches || asked.has("gently") ? 1 : 0;
 	let program = null;
 	const memory = () => program.wasmMemory.buffer;
-	const gpu = makeGpu(device, context, format, shaders, memory, sessionStorage.gently ? 2 : light || touch.matches || asked.has("gently") ? 1 : 0, avoided());
+	const gpu = makeGpu(device, context, format, shaders, memory, gently, avoided(), jot);
 	chip = [device.adapterInfo?.vendor, device.adapterInfo?.architecture].filter(Boolean).join(", ");
 	making = () => [gpu.making(), shaders[`${gpu.making()}_VN_LIGHT1`]?.code.length ?? shaders[gpu.making()]?.code.length];
 	if (gpu.without.length) $("without").textContent = `Left out, as this device's graphics driver (${chip}) fails at it: ${gpu.without.join(", ")}.`;
@@ -153,10 +160,18 @@ async function main() {
 		},
 	};
 	tell("Making the shaders ready", 0.08);
-	const shadersReady = gpu.prepare(share => tell("Making the shaders ready", 0.08 + 0.8 * share)).then(() => mark("shaders"));
+	// Gently: they alone, without the program's start, the screen or even the bar beside them. An Adreno 8xx lost the graphics processor
+	// while they were made beside all that, and made each of them without trouble in probe.html.
+	if (gently) await new Promise(r => setTimeout(r, 300));
+	const shadersReady = gpu.prepare(share => { if (!gently) tell("Making the shaders ready", 0.08 + 0.8 * share); }).then(() => mark("shaders"));
 	shadersReady.catch(() => {});   // told of below, where they are waited for
+	if (gently) await shadersReady;
+	jot("shaders ready");
+	configure();
+	tell("Starting the program", 0.88);
 	program = await create.default({ web: calls });
 	mark("program");
+	jot("program there");
 	const pack = new Uint8Array(await start), sky = new Uint8Array(await stars);
 	const list = Object.entries(manifest.assets).flatMap(([name, a]) => a.files.map(([file, size]) => `${name}\t${file} ${size}\n`)).join("");
 	const at = program._malloc(pack.length), up = program._malloc(sky.length), text = program.stringToNewUTF8(list);
@@ -169,6 +184,7 @@ async function main() {
 	if (asked.has("blind") || navigator.connection?.saveData) program._vnForesee(0);   // to measure what looking ahead brings, and for whoever saves data
 	program._free(at); program._free(up); program._free(text);
 	mark("started");
+	jot("program started");
 	await shadersReady;
 	tell("Bringing the first world", 0.95);
 
@@ -375,7 +391,7 @@ async function main() {
 	program.frames = 0;
 	function show() {
 		state = JSON.parse(string(program._vnState()));
-		if (!state.veiled && !marks.complete) { mark("complete"); marks.completeBytes = state.bytes; $("start").classList.add("over"); $("bar").hidden = false; picture.focus(); gpu.open(); sessionStorage.tries = 0;
+		if (!state.veiled && !marks.complete) { mark("complete"); marks.completeBytes = state.bytes; jot("first picture"); $("start").classList.add("over"); $("bar").hidden = false; picture.focus(); gpu.open(); sessionStorage.tries = 0;
 			if (!asked.has("cold")) fetch("drawn.json").then(r => r.json()).then(gpu.warm).then(() => mark("warm")).then(gpu.rest).catch(e => console.warn(e));
 		}
 		if (state.lacking === 0 && marks.complete) mark("nothingLacking");
@@ -442,6 +458,10 @@ async function main() {
 }
 $("again").onclick = () => location.reload();
 main().catch(async error => {
+	if (error instanceof Unfit && sessionStorage.gently && navigator.gpu) {
+		fail(new Error("After losing the graphics processor the browser does not give it to this page for a while. Please wait two minutes, then start again."));
+		return;
+	}
 	// What was under way fails too when the processor is lost, and may do so before the loss itself is told.
 	if (!(error instanceof Unfit)) await new Promise(r => setTimeout(r, 300));
 	if (gone) return;

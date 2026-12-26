@@ -45,7 +45,7 @@ export async function unpackShaders(body) {
 }
 
 /** Gently: 0, 1 or 2, see inLine; then those shaders are taken that have an edition for phones. Avoid: see isAvoided. */
-export function makeGpu(device, context, screenFormat, shaders, memory, gently = 0, avoid = {}) {
+export function makeGpu(device, context, screenFormat, shaders, memory, gently = 0, avoid = {}, note = () => {}) {
 	const { queue } = device;
 	const tier1 = device.features.has("texture-formats-tier1");
 	const choose = list => tier1 ? list[0] : list.at(-1);
@@ -161,7 +161,7 @@ export function makeGpu(device, context, screenFormat, shaders, memory, gently =
 	const isBodies = p => p.name.startsWith("BodiesCS");
 	let line = Promise.resolve(), making = "", opened = false;
 	function inLine(name, work) {
-		const mine = line.then(async () => { making = name; await work(); making = ""; });
+		const mine = line.then(async () => { making = name; note(name); await work(); note("made"); making = ""; });
 		line = mine.catch(() => {});
 		return mine;
 	}
@@ -176,8 +176,8 @@ export function makeGpu(device, context, screenFormat, shaders, memory, gently =
 	function open() { opened = true; }
 	async function rest() { if (gently === 1) for (const p of programs) if (isBodies(p) && /UPHEAVAL0/.test(p.name) && !isAvoided(p)) await make(p); }
 
-	/** What this device's driver has died of before: name to length, so that it is tried again once it has changed. */
-	const isAvoided = p => avoid[p.name] === p.code.length, without = programs.filter(isAvoided).map(p => p.name);
+	/** What this device's driver has died of twice before: name to length and times, so that it is tried again once it has changed. */
+	const isAvoided = p => avoid[p.name]?.[0] === p.code.length && avoid[p.name][1] > 1, without = programs.filter(isAvoided).map(p => p.name);
 	/** In place of bodies that are avoided, the same with less: no upheaval, no clouds, no air, no maps. */
 	function standIn(p) {
 		for (const part of ["USE_UPHEAVAL", "USE_CLOUDS", "USE_AIR", "USE_TERRAIN"]) {
@@ -339,7 +339,8 @@ export function makeGpu(device, context, screenFormat, shaders, memory, gently =
 	function vnClearBuffer(handle) { end(); commands().clearBuffer(things[handle].gpu); }
 
 	// ---- a picture
-	const post = makePost(device, screenFormat);
+	let post = null;
+	const postNow = () => post ??= makePost(device, screenFormat);   // not before it is needed: see prepare in page.js
 	let scene = null, done = Promise.resolve();
 	let pictureMs = 8;
 	function vnBeginPicture(color, depth, velocity, number) {
@@ -356,7 +357,7 @@ export function makeGpu(device, context, screenFormat, shaders, memory, gently =
 	function vnEndPicture(numbers) {
 		end();
 		const view = h => viewOf(h, -1, "2d");
-		if (!needed.size) post.draw(commands(), new Float32Array(memory().slice(numbers, numbers + 21 * 4)), things[scene.color].gpu, view(scene.color), view(scene.depth), view(scene.velocity), context.getCurrentTexture());
+		if (!needed.size) postNow().draw(commands(), new Float32Array(memory().slice(numbers, numbers + 21 * 4)), things[scene.color].gpu, view(scene.color), view(scene.depth), view(scene.velocity), context.getCurrentTexture());
 		queue.writeBuffer(uniforms, 0, words, 0, used >> 2);
 		queue.submit([encoder.finish()]);
 		encoder = null;
@@ -366,6 +367,6 @@ export function makeGpu(device, context, screenFormat, shaders, memory, gently =
 	}
 	return {
 		calls: { vnTexture, vnBuffer, vnBufferData, vnTextureData, vnRelease, vnShader, vnStruct, vnDispatch, vnDraw, vnClearBuffer, vnCopyLayers, vnBeginPicture, vnEndPicture },
-		prepare, open, rest, without, making: () => gently ? making : "", lacking: () => needed.size > 0, warm, drawn, stats, post, peek, pictureMs: () => pictureMs, idle: () => done,
+		prepare, open, rest, without, making: () => gently ? making : "", lacking: () => needed.size > 0, warm, drawn, stats, get post() { return postNow(); }, peek, pictureMs: () => pictureMs, idle: () => done,
 	};
 }
