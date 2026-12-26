@@ -44,7 +44,8 @@ export async function unpackShaders(body) {
 	return JSON.parse(new TextDecoder().decode(out));
 }
 
-export function makeGpu(device, context, screenFormat, shaders, memory) {
+/** Gently: 0, 1 or 2, see make. */
+export function makeGpu(device, context, screenFormat, shaders, memory, gently = 0) {
 	const { queue } = device;
 	const tier1 = device.features.has("texture-formats-tier1");
 	const choose = list => tier1 ? list[0] : list.at(-1);
@@ -137,21 +138,51 @@ export function makeGpu(device, context, screenFormat, shaders, memory) {
 	add("ScreenVS", { stage: "vertex", entry: "ScreenVS", code: SCREEN, bindings: {}, uniforms: {}, bytes: 0 });
 	for (const [name, about] of Object.entries(shaders)) add(name, about);
 	const computes = p => ({ label: p.name, layout: "auto", compute: { module: moduleOf(p), entryPoint: p.entry } });
-	/** Those that compute, before the first picture: what they make is made once. Tell: how many are ready. The Earth, where all begins,
+	/** Those that compute, before the first picture: what they make is made once. Tell: how much is ready, 0 to 1. The Earth, where all begins,
 	 *  does without some, which are not waited for: bodies without air or without maps, and the skies of other places. */
-	/** Gently: one shader at a time, for a graphics processor that did not survive all of them at once. */
-	async function prepare(tell, gently) {
-		const list = programs.filter(p => p.stage === "compute"), later = p => /^BodiesCS(?!.*AIR1.*TERRAIN1)|^SkyCS.*STEP[34]/.test(p.name);
-		const first = list.filter(p => !later(p));
-		const make = async p => { const made = await device.createComputePipelineAsync(computes(p)); p.pipeline ??= made; };
+	async function prepare(tell) {
+		const list = programs.filter(p => p.stage === "compute");
+		if (gently) {
+			const first = list.filter(p => !isBodies(p) || /AIR1.*CLOUDS1.*TERRAIN1.*UPHEAVAL0/.test(p.name)).sort((a, b) => a.code.length - b.code.length);
+			const all = first.reduce((sum, p) => sum + p.code.length, 0);
+			let done = 0;
+			for (const p of first) { await make(p); tell?.((done += p.code.length) / all); }
+			return;
+		}
+		const later = p => /^BodiesCS(?!.*AIR1.*TERRAIN1.*UPHEAVAL0)|^SkyCS.*STEP[34]/.test(p.name), first = list.filter(p => !later(p));
 		let done = 0;
-		const all = async (some, then) => {
-			if (gently) for (const p of some) { await make(p); then?.(); }
-			else await Promise.all(some.map(async p => { await make(p); then?.(); }));
-		};
-		await all(first, () => tell?.(++done / first.length));
-		all(list.filter(later)).catch(e => console.error(e));
+		await Promise.all(first.map(async p => { await make(p); tell?.(++done / first.length); }));
+		Promise.all(list.filter(later).map(make)).catch(e => console.error(e));
 		for (const p of programs) moduleOf(p);
+	}
+	// The largest are more than 100 kB of text, and phones have lost the graphics processor while all were made at once. So gently means:
+	// never two at the same time. 1: the rest while the atlas is being looked at; 2: only what is needed.
+	const isBodies = p => p.name.startsWith("BodiesCS");
+	let line = Promise.resolve(), making = "", lacking = false, opened = false;
+	async function build(p) {
+		if (p.pipeline) return;
+		making = p.name;
+		const pipeline = await device.createComputePipelineAsync(computes(p));
+		p.pipeline ??= pipeline;
+		if (gently) { p.module = null; making = ""; }
+	}
+	function make(p) {
+		if (!gently) return build(p);
+		const mine = line.then(() => build(p));
+		line = mine.catch(() => {});
+		return mine;
+	}
+	/** Once the first picture is there. */
+	function open() { opened = true; }
+	async function rest() { if (gently === 1) for (const p of programs) if (isBodies(p) && /UPHEAVAL0/.test(p.name)) await make(p); }
+	/** Gently, bodies whose shader is not there yet are left out, and the picture is not shown: the last one stays until it is made. */
+	function isLacking(program) {
+		if (program.pipeline || !gently || !isBodies(program)) return false;
+		if (opened && !lacking && !program.failed) {
+			lacking = true;
+			make(program).catch(e => { program.failed = true; console.error(e); }).finally(() => { lacking = false; });
+		}
+		return true;
 	}
 	function vnShader(name) {
 		const id = byName.get(utf8(name));
@@ -217,6 +248,7 @@ export function makeGpu(device, context, screenFormat, shaders, memory) {
 	function end() { pass?.end(); pass = null; passKey = ""; }
 	function vnDispatch(shader, struct, parameters, x, y, z) {
 		const program = programs[shader];
+		if (isLacking(program)) return;
 		program.pipeline ??= device.createComputePipeline(computes(program));
 		// Each its own: one may read what the one before has written, and WebGPU sees to that only between dispatches, which is enough.
 		if (passKey !== "compute") { end(); pass = commands().beginComputePass(); passKey = "compute"; ++stats.passes; }
@@ -301,7 +333,7 @@ export function makeGpu(device, context, screenFormat, shaders, memory) {
 	function vnEndPicture(numbers) {
 		end();
 		const view = h => viewOf(h, -1, "2d");
-		post.draw(commands(), new Float32Array(memory().slice(numbers, numbers + 21 * 4)), things[scene.color].gpu, view(scene.color), view(scene.depth), view(scene.velocity), context.getCurrentTexture());
+		if (!lacking) post.draw(commands(), new Float32Array(memory().slice(numbers, numbers + 21 * 4)), things[scene.color].gpu, view(scene.color), view(scene.depth), view(scene.velocity), context.getCurrentTexture());
 		queue.writeBuffer(uniforms, 0, words, 0, used >> 2);
 		queue.submit([encoder.finish()]);
 		encoder = null;
@@ -311,6 +343,6 @@ export function makeGpu(device, context, screenFormat, shaders, memory) {
 	}
 	return {
 		calls: { vnTexture, vnBuffer, vnBufferData, vnTextureData, vnRelease, vnShader, vnStruct, vnDispatch, vnDraw, vnClearBuffer, vnCopyLayers, vnBeginPicture, vnEndPicture },
-		prepare, warm, drawn, stats, post, peek, pictureMs: () => pictureMs, idle: () => done,
+		prepare, open, rest, making: () => making, lacking: () => lacking, warm, drawn, stats, post, peek, pictureMs: () => pictureMs, idle: () => done,
 	};
 }

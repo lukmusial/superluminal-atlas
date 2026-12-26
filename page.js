@@ -27,7 +27,7 @@ function fail(error) {
 
 /** The browser has lost the graphics processor, mostly because its own graphics process has died. While starting, the page tries once
  *  more by itself, and makes the shaders one at a time then; later it asks, as starting again leads back to Earth. */
-let gone = false;
+let gone = false, doing = () => "";   // what it was doing: for whoever reports it
 function lost(reason) {
 	if (gone) return;
 	gone = true;
@@ -36,7 +36,11 @@ function lost(reason) {
 		sessionStorage.gently = 1;
 		tell("The browser lost the graphics processor. Trying once more");
 		setTimeout(() => location.reload(), 1500);   // the browser needs a moment to start it again
-	} else fail(new Error("The browser lost the graphics processor. If this happens again, close other heavy pages or restart the browser."));
+	} else {
+		sessionStorage.gently = 1;
+		fail(new Error("The browser lost the graphics processor. If this happens again, close other heavy pages or restart the browser."));
+		$("detail").textContent = doing();
+	}
 }
 
 /** Threads share memory only in a page that is closed off; where the host does not see to that, sw.js does, after one reload. */
@@ -92,7 +96,8 @@ async function main() {
 	context.configure({ device, format, alphaMode: "opaque", usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
 	let program = null;
 	const memory = () => program.wasmMemory.buffer;
-	const gpu = makeGpu(device, context, format, shaders, memory);
+	const gpu = makeGpu(device, context, format, shaders, memory, sessionStorage.gently ? 2 : light || touch.matches || asked.has("gently") ? 1 : 0);
+	doing = () => { const { vendor, architecture } = device.adapterInfo ?? {}; return [vendor, architecture, gpu.making()].filter(Boolean).join(", "); };
 	for (const name of ["gain", "bloom"]) if (asked.has(name)) gpu.post.settings[name] = +asked.get(name);
 
 	// ---- rest: where nothing moves nothing is drawn, which spares a battery
@@ -138,7 +143,7 @@ async function main() {
 		},
 	};
 	tell("Making the shaders ready", 0.08);
-	const shadersReady = gpu.prepare(share => tell("Making the shaders ready", 0.08 + 0.8 * share), !!sessionStorage.gently).then(() => mark("shaders"));
+	const shadersReady = gpu.prepare(share => tell("Making the shaders ready", 0.08 + 0.8 * share)).then(() => mark("shaders"));
 	shadersReady.catch(() => {});   // told of below, where they are waited for
 	program = await create.default({ web: calls });
 	mark("program");
@@ -360,8 +365,8 @@ async function main() {
 	program.frames = 0;
 	function show() {
 		state = JSON.parse(string(program._vnState()));
-		if (!state.veiled && !marks.complete) { mark("complete"); marks.completeBytes = state.bytes; $("start").classList.add("over"); $("bar").hidden = false; picture.focus();
-			if (!asked.has("cold")) fetch("drawn.json").then(r => r.json()).then(gpu.warm).then(() => mark("warm")).catch(e => console.warn(e));
+		if (!state.veiled && !marks.complete) { mark("complete"); marks.completeBytes = state.bytes; $("start").classList.add("over"); $("bar").hidden = false; picture.focus(); gpu.open();
+			if (!asked.has("cold")) fetch("drawn.json").then(r => r.json()).then(gpu.warm).then(() => mark("warm")).then(gpu.rest).catch(e => console.warn(e));
 		}
 		if (state.lacking === 0 && marks.complete) mark("nothingLacking");
 		const net = $("net");
@@ -378,6 +383,7 @@ async function main() {
 	const loop = now => {
 		if (gone) return;
 		if (!hold) requestAnimationFrame(loop);
+		if (gpu.lacking()) { $("net").textContent = "Preparing"; before = stirred = now; return; }
 		if (++shown % program._vnShowings(display(now))) return;   // the picture there is stays for another showing
 		const rests = asked.has("restless") ? 0 : program._vnRest();
 		if (!rests) stirred = now;
