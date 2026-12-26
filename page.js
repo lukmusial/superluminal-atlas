@@ -27,11 +27,15 @@ function fail(error) {
 
 /** The browser has lost the graphics processor, mostly because its own graphics process has died. While starting, the page tries once
  *  more by itself, and makes the shaders one at a time then; later it asks, as starting again leads back to Earth. */
-let gone = false, doing = () => "";   // what it was doing: for whoever reports it
+function avoided() { try { return JSON.parse(localStorage.avoid ?? "{}"); } catch { return {}; } }
+let gone = false, chip = "", making = () => ["", 0];   // the shader that is being made, and how long its text is
 function lost(reason) {
 	if (gone) return;
 	gone = true;
 	console.error(`The graphics processor was lost: ${reason}`);
+	// The one it died of is not tried again; gpu.js does with less then.
+	const [culprit, length] = making();
+	if (culprit) localStorage.avoid = JSON.stringify({ ...avoided(), [culprit]: length });
 	if (!marks.complete && !sessionStorage.gently) {
 		sessionStorage.gently = 1;
 		tell("The browser lost the graphics processor. Trying once more");
@@ -39,7 +43,7 @@ function lost(reason) {
 	} else {
 		sessionStorage.gently = 1;
 		fail(new Error("The browser lost the graphics processor. If this happens again, close other heavy pages or restart the browser."));
-		$("detail").textContent = doing();
+		$("detail").textContent = [chip, culprit].filter(Boolean).join(", ");
 	}
 }
 
@@ -96,8 +100,10 @@ async function main() {
 	context.configure({ device, format, alphaMode: "opaque", usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
 	let program = null;
 	const memory = () => program.wasmMemory.buffer;
-	const gpu = makeGpu(device, context, format, shaders, memory, sessionStorage.gently ? 2 : light || touch.matches || asked.has("gently") ? 1 : 0);
-	doing = () => { const { vendor, architecture } = device.adapterInfo ?? {}; return [vendor, architecture, gpu.making()].filter(Boolean).join(", "); };
+	const gpu = makeGpu(device, context, format, shaders, memory, sessionStorage.gently ? 2 : light || touch.matches || asked.has("gently") ? 1 : 0, avoided());
+	chip = [device.adapterInfo?.vendor, device.adapterInfo?.architecture].filter(Boolean).join(", ");
+	making = () => [gpu.making(), shaders[`${gpu.making()}_VN_LIGHT1`]?.code.length ?? shaders[gpu.making()]?.code.length];
+	if (gpu.without.length) $("without").textContent = `Left out, as this device's graphics driver (${chip}) fails at it: ${gpu.without.join(", ")}.`;
 	for (const name of ["gain", "bloom"]) if (asked.has(name)) gpu.post.settings[name] = +asked.get(name);
 
 	// ---- rest: where nothing moves nothing is drawn, which spares a battery

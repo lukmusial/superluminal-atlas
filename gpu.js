@@ -44,8 +44,8 @@ export async function unpackShaders(body) {
 	return JSON.parse(new TextDecoder().decode(out));
 }
 
-/** Gently: 0, 1 or 2, see make. */
-export function makeGpu(device, context, screenFormat, shaders, memory, gently = 0) {
+/** Gently: 0, 1 or 2, see inLine; then those shaders are taken that have an edition for phones. Avoid: see isAvoided. */
+export function makeGpu(device, context, screenFormat, shaders, memory, gently = 0, avoid = {}) {
 	const { queue } = device;
 	const tier1 = device.features.has("texture-formats-tier1");
 	const choose = list => tier1 ? list[0] : list.at(-1);
@@ -136,14 +136,15 @@ export function makeGpu(device, context, screenFormat, shaders, memory, gently =
 	const moduleOf = p => p.module ??= device.createShaderModule({ label: p.name, code: p.code.replace(/<([\w|]+), write>/g, (_, list) => `<${choose(list.split("|"))}, write>`) });
 	function add(name, about) { const p = { name, ...about, plans: new Map(), pipelines: new Map() }; byName.set(name, programs.push(p) - 1); return p; }
 	add("ScreenVS", { stage: "vertex", entry: "ScreenVS", code: SCREEN, bindings: {}, uniforms: {}, bytes: 0 });
-	for (const [name, about] of Object.entries(shaders)) add(name, about);
+	const LIGHT = "_VN_LIGHT1";
+	for (const [name, about] of Object.entries(shaders)) if (!name.endsWith(LIGHT)) add(name, gently && shaders[name + LIGHT] || about);
 	const computes = p => ({ label: p.name, layout: "auto", compute: { module: moduleOf(p), entryPoint: p.entry } });
 	/** Those that compute, before the first picture: what they make is made once. Tell: how much is ready, 0 to 1. The Earth, where all begins,
 	 *  does without some, which are not waited for: bodies without air or without maps, and the skies of other places. */
 	async function prepare(tell) {
 		const list = programs.filter(p => p.stage === "compute");
 		if (gently) {
-			const first = list.filter(p => !isBodies(p) || /AIR1.*CLOUDS1.*TERRAIN1.*UPHEAVAL0/.test(p.name)).sort((a, b) => a.code.length - b.code.length);
+			const earth = standIn(list.find(p => /^BodiesCS.*AIR1.*CLOUDS1.*TERRAIN1.*UPHEAVAL0/.test(p.name))), first = list.filter(p => !isBodies(p) || p === earth).sort((a, b) => a.code.length - b.code.length);
 			const all = first.reduce((sum, p) => sum + p.code.length, 0);
 			let done = 0;
 			for (const p of first) { await make(p); tell?.((done += p.code.length) / all); }
@@ -158,31 +159,40 @@ export function makeGpu(device, context, screenFormat, shaders, memory, gently =
 	// The largest are more than 100 kB of text, and phones have lost the graphics processor while all were made at once. So gently means:
 	// never two at the same time. 1: the rest while the atlas is being looked at; 2: only what is needed.
 	const isBodies = p => p.name.startsWith("BodiesCS");
-	let line = Promise.resolve(), making = "", lacking = false, opened = false;
-	async function build(p) {
-		if (p.pipeline) return;
-		making = p.name;
-		const pipeline = await device.createComputePipelineAsync(computes(p));
-		p.pipeline ??= pipeline;
-		if (gently) { p.module = null; making = ""; }
-	}
-	function make(p) {
-		if (!gently) return build(p);
-		const mine = line.then(() => build(p));
+	let line = Promise.resolve(), making = "", opened = false;
+	function inLine(name, work) {
+		const mine = line.then(async () => { making = name; await work(); making = ""; });
 		line = mine.catch(() => {});
 		return mine;
 	}
+	async function build(p) {
+		if (p.pipeline) return;
+		const pipeline = await device.createComputePipelineAsync(computes(p));
+		p.pipeline ??= pipeline;
+		if (gently) p.module = null;
+	}
+	const make = p => gently ? inLine(p.name, () => build(p)) : build(p);
 	/** Once the first picture is there. */
 	function open() { opened = true; }
-	async function rest() { if (gently === 1) for (const p of programs) if (isBodies(p) && /UPHEAVAL0/.test(p.name)) await make(p); }
-	/** Gently, bodies whose shader is not there yet are left out, and the picture is not shown: the last one stays until it is made. */
-	function isLacking(program) {
-		if (program.pipeline || !gently || !isBodies(program)) return false;
-		if (opened && !lacking && !program.failed) {
-			lacking = true;
-			make(program).catch(e => { program.failed = true; console.error(e); }).finally(() => { lacking = false; });
+	async function rest() { if (gently === 1) for (const p of programs) if (isBodies(p) && /UPHEAVAL0/.test(p.name) && !isAvoided(p)) await make(p); }
+
+	/** What this device's driver has died of before: name to length, so that it is tried again once it has changed. */
+	const isAvoided = p => avoid[p.name] === p.code.length, without = programs.filter(isAvoided).map(p => p.name);
+	/** In place of bodies that are avoided, the same with less: no upheaval, no clouds, no air, no maps. */
+	function standIn(p) {
+		for (const part of ["USE_UPHEAVAL", "USE_CLOUDS", "USE_AIR", "USE_TERRAIN"]) {
+			if (!isAvoided(p)) break;
+			const less = byName.get(p.name.replace(`${part}1`, `${part}0`));
+			if (less !== undefined) p = programs[less];
 		}
-		return true;
+		return p;
+	}
+	/** Gently, what is not made yet is left out, and the picture is not shown: the last one stays until all is made. */
+	const needed = new Set(), failed = new Set();
+	function need(key, name, work) {
+		if (needed.has(key) || failed.has(key)) return;
+		needed.add(key);
+		inLine(name, work).catch(e => { failed.add(key); console.error(e); }).finally(() => needed.delete(key));
 	}
 	function vnShader(name) {
 		const id = byName.get(utf8(name));
@@ -247,8 +257,11 @@ export function makeGpu(device, context, screenFormat, shaders, memory, gently =
 	const commands = () => encoder ??= device.createCommandEncoder();
 	function end() { pass?.end(); pass = null; passKey = ""; }
 	function vnDispatch(shader, struct, parameters, x, y, z) {
-		const program = programs[shader];
-		if (isLacking(program)) return;
+		const program = standIn(programs[shader]);
+		if (gently && isBodies(program) && !program.pipeline) {
+			if (opened) need(program.name, program.name, () => build(program));   // before, the start screen hides what the Earth looks like without its clouds
+			return;
+		}
 		program.pipeline ??= device.createComputePipeline(computes(program));
 		// Each its own: one may read what the one before has written, and WebGPU sees to that only between dispatches, which is enough.
 		if (passKey !== "compute") { end(); pass = commands().beginComputePass(); passKey = "compute"; ++stats.passes; }
@@ -274,9 +287,15 @@ export function makeGpu(device, context, screenFormat, shaders, memory, gently =
 			if (!vs || !ps) continue;
 			const formats = Array(count).fill("rgba16float"), key = [byName.get(vertex), ...formats, ...state].join();
 			if (ps.pipelines.has(key)) continue;
-			const made = await device.createRenderPipelineAsync(describe(vs, ps, formats, ...state));
-			if (!ps.pipelines.has(key)) ps.pipelines.set(key, made);
+			if (isAvoided(ps)) continue;
+			const work = () => buildDrawing(key, vs, ps, formats, state);
+			await (gently ? inLine(ps.name, work) : work());
 		}
+	}
+	async function buildDrawing(key, vs, ps, formats, state) {
+		if (ps.pipelines.has(key)) return;
+		const made = await device.createRenderPipelineAsync(describe(vs, ps, formats, ...state));
+		if (!ps.pipelines.has(key)) ps.pipelines.set(key, made);
 	}
 	function vnDraw(vertex, pixel, struct, parameters, numbers) {
 		const [color0, color1, depth, write, test, mask, source, dest, left, top, wide, high, vertices, instances] = new Int32Array(memory().slice(numbers, numbers + 56));
@@ -284,6 +303,10 @@ export function makeGpu(device, context, screenFormat, shaders, memory, gently =
 		const targets = [color0, color1].filter(h => h >= 0), depthThing = depth >= 0 ? things[depth] : null;
 		const formats = targets.map(h => things[h].format), state = [depthThing ? 1 : 0, write, test, mask, source, dest], key = [vertex, ...formats, ...state].join();
 		let pipeline = ps.pipelines.get(key);
+		if (!pipeline && gently) {
+			if (!isAvoided(ps)) need(ps.name + key, ps.name, () => buildDrawing(key, vs, ps, formats, state));
+			return;
+		}
 		if (!pipeline) {
 			pipeline = device.createRenderPipeline(describe(vs, ps, formats, ...state));
 			drawn.add(JSON.stringify([vs.name, ps.name, formats.length, ...state]));
@@ -333,7 +356,7 @@ export function makeGpu(device, context, screenFormat, shaders, memory, gently =
 	function vnEndPicture(numbers) {
 		end();
 		const view = h => viewOf(h, -1, "2d");
-		if (!lacking) post.draw(commands(), new Float32Array(memory().slice(numbers, numbers + 21 * 4)), things[scene.color].gpu, view(scene.color), view(scene.depth), view(scene.velocity), context.getCurrentTexture());
+		if (!needed.size) post.draw(commands(), new Float32Array(memory().slice(numbers, numbers + 21 * 4)), things[scene.color].gpu, view(scene.color), view(scene.depth), view(scene.velocity), context.getCurrentTexture());
 		queue.writeBuffer(uniforms, 0, words, 0, used >> 2);
 		queue.submit([encoder.finish()]);
 		encoder = null;
@@ -343,6 +366,6 @@ export function makeGpu(device, context, screenFormat, shaders, memory, gently =
 	}
 	return {
 		calls: { vnTexture, vnBuffer, vnBufferData, vnTextureData, vnRelease, vnShader, vnStruct, vnDispatch, vnDraw, vnClearBuffer, vnCopyLayers, vnBeginPicture, vnEndPicture },
-		prepare, open, rest, making: () => making, lacking: () => lacking, warm, drawn, stats, post, peek, pictureMs: () => pictureMs, idle: () => done,
+		prepare, open, rest, without, making: () => gently ? making : "", lacking: () => needed.size > 0, warm, drawn, stats, post, peek, pictureMs: () => pictureMs, idle: () => done,
 	};
 }
