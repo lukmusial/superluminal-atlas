@@ -44,8 +44,8 @@ export async function unpackShaders(body) {
 	return JSON.parse(new TextDecoder().decode(out));
 }
 
-/** Gently: 0, 1 or 2, see inLine; then those shaders are taken that have an edition for phones. Avoid: see isAvoided. */
-export function makeGpu(device, context, screenFormat, shaders, memory, gently = 0, avoid = {}, note = () => {}) {
+/** Gently: see inLine; then those shaders are taken that have an edition for phones. Avoid: see isAvoided. */
+export function makeGpu(device, context, screenFormat, shaders, memory, gently = false, avoid = {}, note = () => {}) {
 	const { queue } = device;
 	const tier1 = device.features.has("texture-formats-tier1");
 	const choose = list => tier1 ? list[0] : list.at(-1);
@@ -156,12 +156,12 @@ export function makeGpu(device, context, screenFormat, shaders, memory, gently =
 		Promise.all(list.filter(later).map(make)).catch(e => console.error(e));
 		for (const p of programs) moduleOf(p);
 	}
-	// The largest are more than 100 kB of text, and phones have lost the graphics processor while all were made at once. So gently means:
-	// never two at the same time. 1: the rest while the atlas is being looked at; 2: only what is needed.
+	// Gently: nothing is drawn while a shader is made, and never are two made at once. An Adreno 8xx loses the graphics processor when a
+	// large one is made beside other work, whichever it is, and makes all of them without trouble when it has nothing else to do.
 	const isBodies = p => p.name.startsWith("BodiesCS");
 	let line = Promise.resolve(), making = "", opened = false;
 	function inLine(name, work) {
-		const mine = line.then(async () => { making = name; note(name); await work(); note("made"); making = ""; });
+		const mine = line.then(async () => { await queue.onSubmittedWorkDone(); making = name; note(name); await work(); note("made"); making = ""; });
 		line = mine.catch(() => {});
 		return mine;
 	}
@@ -174,7 +174,6 @@ export function makeGpu(device, context, screenFormat, shaders, memory, gently =
 	const make = p => gently ? inLine(p.name, () => build(p)) : build(p);
 	/** Once the first picture is there. */
 	function open() { opened = true; }
-	async function rest() { if (gently === 1) for (const p of programs) if (isBodies(p) && /UPHEAVAL0/.test(p.name) && !isAvoided(p)) await make(p); }
 
 	/** What this device's driver has died of twice before: name to length and times, so that it is tried again once it has changed. */
 	const isAvoided = p => avoid[p.name]?.[0] === p.code.length && avoid[p.name][1] > 1, without = programs.filter(isAvoided).map(p => p.name);
@@ -287,9 +286,8 @@ export function makeGpu(device, context, screenFormat, shaders, memory, gently =
 			if (!vs || !ps) continue;
 			const formats = Array(count).fill("rgba16float"), key = [byName.get(vertex), ...formats, ...state].join();
 			if (ps.pipelines.has(key)) continue;
-			if (isAvoided(ps)) continue;
 			const work = () => buildDrawing(key, vs, ps, formats, state);
-			await (gently ? inLine(ps.name, work) : work());
+			await work();
 		}
 	}
 	async function buildDrawing(key, vs, ps, formats, state) {
@@ -367,6 +365,6 @@ export function makeGpu(device, context, screenFormat, shaders, memory, gently =
 	}
 	return {
 		calls: { vnTexture, vnBuffer, vnBufferData, vnTextureData, vnRelease, vnShader, vnStruct, vnDispatch, vnDraw, vnClearBuffer, vnCopyLayers, vnBeginPicture, vnEndPicture },
-		prepare, open, rest, without, making: () => gently ? making : "", lacking: () => needed.size > 0, warm, drawn, stats, get post() { return postNow(); }, peek, pictureMs: () => pictureMs, idle: () => done,
+		prepare, open, without, making: () => gently ? making : "", lacking: () => needed.size > 0, warm, drawn, stats, get post() { return postNow(); }, peek, pictureMs: () => pictureMs, idle: () => done,
 	};
 }
