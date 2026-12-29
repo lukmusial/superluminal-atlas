@@ -37,8 +37,6 @@ button:active, button[aria-expanded="true"] { background: #1b2436; }
 .touch .hand { display: block; }
 .touch .desk { display: none; }
 .touch #bar button { min-height: 44px; min-width: 40px; }
-#net { min-width: 92px; padding: 0 12px; text-align: right; color: var(--far); font-variant-numeric: tabular-nums; white-space: nowrap; }
-#net.busy { color: var(--sun); }
 
 .panel { position: fixed; top: 18px; right: 18px; bottom: 82px; width: min(400px, calc(100vw - 36px)); display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 10px; background: var(--plate); overflow: hidden; }
 .panel header { display: flex; align-items: center; justify-content: space-between; padding: 10px 10px 6px 18px; }

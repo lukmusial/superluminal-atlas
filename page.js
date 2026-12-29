@@ -414,11 +414,6 @@ async function main() {
 			if (!asked.has("cold") && !gently) fetch("drawn.json").then(r => r.json()).then(gpu.warm).then(() => mark("warm")).catch(e => console.warn(e));
 		}
 		if (state.lacking === 0 && marks.complete) mark("nothingLacking");
-		const net = $("net");
-		net.textContent = `${(state.bytes / 1e6).toFixed(1)} MB`;
-		net.classList.toggle("busy", !!state.urgent);
-		net.title = `Downloaded so far; ${(state.rate / 1e6).toFixed(1)} MB a second, ${state.requests} requests`;
-		$("used").textContent = `Downloaded so far: ${net.textContent}.`;
 		$("pause").textContent = state.trip ? "Skip" : state.paused ? "Go on" : "Pause";
 		for (const button of document.querySelectorAll("[data-state]")) button.setAttribute("aria-pressed", !!state[button.dataset.state]);
 		for (const button of document.querySelectorAll("[data-needs]")) button.hidden = !state[button.dataset.needs];
