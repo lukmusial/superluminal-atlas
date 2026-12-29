@@ -12,7 +12,6 @@ const DATA = "data/";
 const light = asked.has("light") ? asked.get("light") !== "0" : matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 600;
 /** Fingers instead of keys and a mouse. */
 const touch = matchMedia("(pointer: coarse)");
-const small = matchMedia("(max-width: 640px), (pointer: coarse) and (max-height: 640px)");
 
 function tell(text, share) { $("says").textContent = text; if (share !== undefined) $("share").value = share; }
 function fail(error) {
@@ -28,7 +27,7 @@ function fail(error) {
 /** The browser has lost the graphics processor, mostly because its own graphics process has died. While starting, the page tries once
  *  more by itself, and makes the shaders one at a time then; later it asks, as starting again leads back to Earth. */
 function avoided() { try { return JSON.parse(localStorage.died ?? "{}"); } catch { return {}; } }
-/** Where one was last sent from the list of things to see: [group, number, name]. After a loss on the way there the page goes on to it. */
+/** Where one was last sent from the list of sights: [group, number, name]. After a loss on the way there the page goes on to it. */
 let aim = null;
 /** What was done lately, and when, in ms: shown when the graphics processor is lost, as nothing else tells why. */
 const notes = [], jot = text => { if (notes.push(`${Math.round(performance.now() - marks.begin)} ${text.replace(/BODIES_CS1_|USE_/g, "")}`) > 40) notes.shift(); };
@@ -205,10 +204,10 @@ async function main() {
 	// ---- lists to choose from: groups of entries { name, about, of, go, expect }
 	function chooser(panel) {
 		const at = kind => panel.querySelector(kind), box = at(".list"), doors = at(".groups"), find = at(".find"), title = at("h2").textContent;
-		// On a small screen one chooses a group first; words to search for look through all of them.
+		// One chooses a group first; words to search for look through all of them.
 		let inside = null;
 		function sift() {
-			const words = find.value.toLowerCase().split(/\s+/).filter(Boolean), closed = small.matches && !words.length;
+			const words = find.value.toLowerCase().split(/\s+/).filter(Boolean), closed = !words.length;
 			let head = null, any = false;
 			for (const one of box.children) {
 				if (one.tagName === "H3") { if (head) head.hidden = !any; head = one; any = false; continue; }
@@ -253,7 +252,6 @@ async function main() {
 		}
 		find.oninput = sift;
 		at(".back").onclick = () => enter(null);
-		small.addEventListener("change", sift);
 		return { fill };
 	}
 	/** Lines "G group" and "S name, tab, more" as the program gives them. */
