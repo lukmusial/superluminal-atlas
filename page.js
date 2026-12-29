@@ -202,7 +202,7 @@ async function main() {
 	await shadersReady;
 	tell("Bringing the first world", 0.95);
 
-	// ---- lists to choose from: groups of entries { name, about, go, expect }
+	// ---- lists to choose from: groups of entries { name, about, of, go, expect }
 	function chooser(panel) {
 		const at = kind => panel.querySelector(kind), box = at(".list"), doors = at(".groups"), find = at(".find"), title = at("h2").textContent;
 		// On a small screen one chooses a group first; words to search for look through all of them.
@@ -239,10 +239,10 @@ async function main() {
 				const door = Object.assign(document.createElement("button"), { group, onclick: () => enter(group) });
 				door.append(group, Object.assign(document.createElement("small"), { textContent: many(entries.length) }));
 				doors.append(door);
-				for (const { name, about, go, expect } of entries) {
-					const words = `${name} ${about} ${also ? group : ""}`.toLowerCase();
+				for (const { name, about, of, go, expect } of entries) {
+					const words = `${name} ${of ?? ""} ${about} ${also ? group : ""}`.toLowerCase();
 					const button = Object.assign(document.createElement("button"), { group, words, onclick() { go(); open(null); } });
-					button.append(name, Object.assign(document.createElement("small"), { textContent: about }));
+					button.append(name, of ? `, ${of}` : "", Object.assign(document.createElement("small"), { textContent: about }));
 					// Whoever points at something is likely to go there: it is fetched from then on.
 					if (expect) { button.onpointerenter = button.onfocus = () => expect(true); button.onpointerleave = button.onblur = () => expect(false); }
 					box.append(button);
@@ -266,7 +266,7 @@ async function main() {
 		return groups;
 	}
 
-	const sights = groupsOf(string(program._vnSights()), ([name, about], g, i) => ({ name, about, go: () => { aim = [g, i, name]; program._vnGo(g, i); }, expect: on => on ? program._vnExpect(g, i) : program._vnExpect(-1, -1) }));
+	const sights = groupsOf(string(program._vnSights()), ([name, about, of], g, i) => ({ name, about, of, go: () => { aim = [g, i, name]; program._vnGo(g, i); }, expect: on => on ? program._vnExpect(g, i) : program._vnExpect(-1, -1) }));
 	chooser($("sights")).fill(sights, n => `${n} to see`);
 
 	// The dates are those of the system one is in, counted from the time it is there, so they are looked for whenever the list opens.
