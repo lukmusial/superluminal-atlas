@@ -13,6 +13,16 @@ const light = asked.has("light") ? asked.get("light") !== "0" : matchMedia("(poi
 /** Fingers instead of keys and a mouse. */
 const touch = matchMedia("(pointer: coarse)");
 
+/** Visits are counted by GoatCounter, without cookies: one for each tab, and one more event once the first picture is there. Only the
+ *  published page counts, and not when a check drives it. The code is the account's name there; without one nothing is sent. */
+const COUNTER = { host: "lukmusial.github.io", code: "superluminal" };
+const counting = COUNTER.code !== "" && location.hostname === COUNTER.host && !navigator.webdriver;
+function count(name, about) {
+	if (!counting || sessionStorage[`counted ${name}`]) return;   // the page may load again by itself: closeOff, lost
+	sessionStorage[`counted ${name}`] = 1;
+	navigator.sendBeacon(`https://${COUNTER.code}.goatcounter.com/count?${new URLSearchParams({ p: name, ...about })}`);
+}
+
 function tell(text, share) { $("says").textContent = text; if (share !== undefined) $("share").value = share; }
 function fail(error) {
 	console.error(error);
@@ -104,6 +114,7 @@ function write() {
 }
 
 async function main() {
+	count("/", { t: "Superluminal, the atlas", r: document.referrer, s: [screen.width, screen.height, devicePixelRatio].join() });
 	await closeOff();
 	tell("Looking at the graphics processor", 0.03);
 	const [device, manifest, shaders, create] = await Promise.all([
@@ -296,7 +307,7 @@ async function main() {
 		ask();
 	}
 	$("home").onclick = () => { aim = null; press("L"); open(null); };
-	for (const one of document.querySelectorAll(".credits")) one.textContent = "Maps and pictures: NASA, USGS, NOAA, ESA and their missions. Stars: HYG catalogue, CC BY-SA 4.0. Giant planets: Hubble OPAL, CC BY 4.0.";
+	for (const one of document.querySelectorAll(".credits")) one.textContent = "Maps and pictures: NASA, USGS, NOAA, ESA and their missions. Stars: HYG catalogue, CC BY-SA 4.0. Giant planets: Hubble OPAL, CC BY 4.0." + (COUNTER.code ? " Visits are counted with GoatCounter, without cookies." : "");
 
 	// ---- keys and mouse
 	const key = (name, down) => { stir(); const p = program.stringToNewUTF8(name); program._vnKey(p, down); program._free(p); };
@@ -403,7 +414,7 @@ async function main() {
 	program.frames = 0;
 	function show() {
 		state = JSON.parse(string(program._vnState()));
-		if (!state.veiled && !marks.complete) { mark("complete"); marks.completeBytes = state.bytes; jot("first picture"); $("start").classList.add("over"); $("bar").hidden = false; picture.focus(); gpu.open(); sessionStorage.tries = 0;
+		if (!state.veiled && !marks.complete) { mark("complete"); marks.completeBytes = state.bytes; jot("first picture"); count("running", { t: "First picture shown", e: true }); $("start").classList.add("over"); $("bar").hidden = false; picture.focus(); gpu.open(); sessionStorage.tries = 0;
 			if (sessionStorage.aim) {
 				const [group, number, name] = JSON.parse(sessionStorage.aim);
 				delete sessionStorage.aim;
